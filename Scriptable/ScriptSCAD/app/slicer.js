@@ -9,7 +9,7 @@
 // darunter Zeitachse (▶, Zeit-Regler) und Schicht-Regler. Oben: Slicen, G-Code exportieren (Teilen / In Dateien).
 (function () {
   'use strict';
-  const VERSION = '10p.3';
+  const VERSION = '10q.2';
   const $ = (id) => document.getElementById(id);
   const fmt = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && k in v ? v[k] : ''));
   let T = window.SLICER_I18N.de;

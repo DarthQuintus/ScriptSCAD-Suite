@@ -5,7 +5,7 @@
 //  - Dateien liest/schreibt nur Scriptable. Die Seite rendert mit OpenSCAD (WASM) und zeigt das Modell.
 (function () {
   'use strict';
-  const APP_VERSION = '10p.3'; // muss zu VERSION in main.js passen
+  const APP_VERSION = '10q.2'; // muss zu VERSION in main.js passen
   const SAVE_DELAY_MS = 2000; // automatisch speichern, so lange nach der letzten Änderung
   const SLOW_RENDER_MS = 500; // länger → Regler rendern nur noch beim Loslassen
   const FAST_RENDER_MS = 250; // wieder so schnell → wieder live
@@ -656,7 +656,7 @@
   }
   // Gewähltes Objekt farbig hervorheben: nur dieses Objekt (mit seinen Transformationen) zusätzlich rendern
   async function updateHighlight(code) {
-    const hl = selectedObj == null ? null : O.highlightCode(code, selectedObj);
+    const hl = selectedId == null ? null : O.highlightNode(code, selectedId);
     if (!hl) { viewer.showHighlight(null); return; }
     const r = await runScad(hl);
     viewer.showHighlight(r.stl);
@@ -809,7 +809,7 @@
     $('histPane').classList.toggle('hidden', pane !== 'ai'); // Verlauf: eigenes Feld, nur unter KI
     if (pane === 'code') editor.remeasure();
     else editor.blur();
-    if (pane === 'params') refreshParams(true);
+    if (pane === 'params') { refreshParams(true); syncFromCursor(); }
   }
 
   // Änderungen aus einem Regler in den Editor übernehmen (rückgängig machbar, Ziehen = ein Schritt)
@@ -878,7 +878,7 @@
         if (box && box._set) box._set(prm);
       }
     }
-    const os = O.signature(code) + '#' + selectedObj;
+    const os = O.treeSignature(code) + '#' + selectedId;
     if (os !== objSig) { objSig = os; buildObjects(code); } else updateObjects(code);
   }
   const afterInteraction = () => setTimeout(() => refreshParams(false), 0);
@@ -888,8 +888,20 @@
     const root = $('varBox');
     root.textContent = '';
     if (!shown.length) return;
-    const head = el('div', 'boxHead');
-    head.appendChild(el('h3', null, T.varsTitle));
+    // 10q: oberster Knoten „Parameter“ im Baum, auf-/zuklappbar (gemerkt als „§params“ in collapsed)
+    const head = el('div', 'boxHead paramsHead');
+    const fold = el('button', 'treeFold' + (collapsed.has('§params') ? '' : ' open'));
+    fold.id = 'paramsFold';
+    fold.append(el('span', 'twisty' + (collapsed.has('§params') ? '' : ' open'), '▸'), el('h3', null, T.treeParams), el('span', 'secCount', String(shown.length)));
+    fold.addEventListener('click', safe('Parameter', () => {
+      if (collapsed.has('§params')) collapsed.delete('§params'); else collapsed.add('§params');
+      root.classList.toggle('closed', collapsed.has('§params'));
+      fold.classList.toggle('open', !collapsed.has('§params'));
+      fold.querySelector('.twisty').classList.toggle('open', !collapsed.has('§params'));
+      saveUiState();
+    }));
+    head.appendChild(fold);
+    root.classList.toggle('closed', collapsed.has('§params'));
     root.appendChild(head);
     root.appendChild(presetBar());
     syncPresetBar(shown);
@@ -907,7 +919,8 @@
     }
     if (order.length > 1) {
       const all = (open) => {
-        collapsed = open ? new Set() : new Set(order);
+        const keep = Array.from(collapsed).filter((k) => k.startsWith('§')); // Baum-Zustand (10q) behalten
+        collapsed = new Set(open ? keep : keep.concat(order));
         root.querySelectorAll('.pSection').forEach((s) => s.classList.toggle('open', open));
         saveUiState();
       };
@@ -1136,7 +1149,7 @@
     status(T.pickSearching);
     const stls = [];
     for (let i = 0; i < a.objects.length; i++) {
-      const hl = O.highlightCode(code, i);
+      const hl = a.objects[i].hidden ? null : O.highlightCode(code, i); // 10q: ausgeblendete (*) nicht antippbar
       const r = hl ? await runScad(hl) : null;
       stls.push(r && r.stl);
     }
@@ -1161,6 +1174,7 @@
       const tol = Math.max(0.5, viewer.modelSize() * 0.02);
       log('Antippen: Punkt ' + pt.map((x) => x.toFixed(1)).join('/') + ' → ' + (hit ? 'Objekt ' + hit.index + ' (' + hit.dist.toFixed(2) + ' mm)' : 'nichts') + ', ' + Math.round(performance.now() - t0) + ' ms');
       if (!hit || hit.dist > tol) return;
+      cursorSynced = cursorPos(); // Auswahl kommt aus 3D, nicht vom Code-Cursor
       showPane('params');
       needView();
       if (selectedObj === hit.index) return;
@@ -1171,65 +1185,558 @@
     }
   }
 
-  function selectObject(i) {
-    selectedObj = i;
+  // ---------- Baum (10q): Hierarchie des Codes, Auswahl ↔ 3D ↔ Code-Cursor, Sichtbarkeit und Namen im Code ----------
+  // Zustand: selectedId = gewählter Knoten (Pfad-id aus O.buildTree), selectedObj = dessen Objektnummer (für Objekt-Editor/Antippen).
+  // Zugeklappte Knoten stehen mit „§t:“ in collapsed (gespeichert in project.json wie die Regler-Abschnitte).
+  const TREE_ICON = { cube: '▣', sphere: '◍', cylinder: '⌭', square: '▭', circle: '○', polygon: '⬠', polyhedron: '⬢', text: 'T', import: '⤓', surface: '≋',
+    union: '∪', difference: '⊖', intersection: '∩', hull: '⬭', minkowski: '⊛', render: '▤', group: '▤',
+    for: '⁘', intersection_for: '⁘', let: '≔', each: '⁘', assign: '≔', if: '?', else: '↳', block: '{}',
+    linear_extrude: '⇡', rotate_extrude: '↻', projection: '⇣', offset: '⇔' };
+  function treeIcon(n) {
+    if (n.kind === 'object') {
+      const ext = n.chain.find((c) => /_extrude$/.test(c));
+      if (ext) return TREE_ICON[ext];
+      return TREE_ICON[n.name] || (O.PRIMITIVES.has(n.name) ? '◆' : '⬡'); // ⬡ = eigenes Modul
+    }
+    if (n.kind === 'transform') return TREE_ICON[n.name] || '↔';
+    if (n.kind === 'call') return 'ƒ';
+    return TREE_ICON[n.name] || TREE_ICON[n.kind] || '•';
+  }
+  function treeTitle(n) {
+    if (n.displayName) return n.displayName;
+    if (n.kind === 'object') return n.title;
+    if (n.kind === 'else') return T.treeElse;
+    if (n.kind === 'block') return T.treeBlock;
+    if (n.kind === 'for') return T.treePattern;
+    return T.groupNames[n.name] || n.name;
+  }
+  let selectedId = null; // gewählter Baumknoten
+  let cursorSynced = -1; // Code-Cursor, mit dem der Baum zuletzt abgeglichen wurde
+  let lastTree = null; // zuletzt gezeichneter Baum (für Aktionen und Antippen in 3D)
+  const tKey = (id) => '§t:' + id;
+  function setCursorQuiet(pos) {
+    // Cursor im Code setzen, ohne den (versteckten) Editor zu öffnen oder die Tastatur zu zeigen
+    try {
+      const v = editor.view;
+      pos = Math.max(0, Math.min(v.state.doc.length, pos));
+      v.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
+      cursorSynced = pos;
+    } catch (e) { logError('Cursor', e); }
+  }
+  function cursorPos() { try { return editor.view.state.selection.main.head; } catch (e) { return -1; } }
+
+  function selectNode(id, opts) {
+    opts = opts || {};
+    const t = O.buildTree(editor.getCode());
+    const node = id == null ? null : O.findNode(t, id);
+    selectedId = node ? node.id : null;
+    selectedObj = node && node.kind === 'object' ? node.objIndex : null;
+    if (node) {
+      // Vorfahren aufklappen, damit der Knoten sichtbar ist
+      const parts = node.id.split('/');
+      for (let i = 1; i < parts.length; i++) collapsed.delete(tKey(parts.slice(0, i).join('/')));
+      if (!opts.noCursor) setCursorQuiet(node.from);
+      log('Baum: Auswahl ' + node.id + ' (' + node.kind + ' ' + node.name + ')');
+    }
     refreshParams(true);
-    const row = i == null ? null : $('objBox').querySelector('.objRow[data-index="' + i + '"]');
+    const row = node ? $('objBox').querySelector('.treeRow[data-id="' + node.id + '"]') : null;
     if (row && row.scrollIntoView) row.scrollIntoView({ block: 'nearest' });
     requestRender({ hlOnly: true });
+  }
+  // Aus der 3D-Ansicht (Antippen) oder älteren Aufrufen: Auswahl über die Objektnummer
+  function selectObject(i) {
+    if (i == null) { selectNode(null); return; }
+    let id = null;
+    O.eachNode(O.buildTree(editor.getCode()).nodes, (n) => { if (n.kind === 'object' && n.objIndex === i) id = n.id; });
+    selectNode(id);
+  }
+  // Beim Wechsel in den Baum: Hat sich der Code-Cursor bewegt, den Knoten dort auswählen
+  function syncFromCursor() {
+    const pos = cursorPos();
+    if (pos < 0 || pos === cursorSynced) return;
+    cursorSynced = pos;
+    const node = O.nodeAt(O.buildTree(editor.getCode()), pos);
+    if (node && node.id !== selectedId) selectNode(node.id, { noCursor: true });
+  }
+
+  // Codeänderung aus einer Baum-Aktion: eigener Rückgängig-Schritt, dann neu rendern
+  function treeEdit(what, r) {
+    if (!r || !r.ok) { toast(T.treeStale); refreshParams(true); return false; }
+    const t0 = performance.now();
+    applyEdit('t:' + what + ':' + t0, r.changes);
+    log('Baum: ' + what + ' (' + r.changes.length + ' Änderung(en), ' + Math.round(performance.now() - t0) + ' ms)');
+    objSig = null;
+    refreshParams(true);
+    requestRender({ param: true });
+    return true;
+  }
+  function setVisibility(id, mod) { treeEdit('Sichtbarkeit ' + id + ' = ' + (mod || 'normal'), O.setModifier(editor.getCode(), id, mod)); }
+  async function renameNode(id) {
+    const node = O.findNode(O.buildTree(editor.getCode()), id);
+    if (!node) return;
+    const name = await dialog({ title: T.treeRenameTitle, text: T.treeRenameText, input: node.displayName || treeTitle(node), okText: T.save });
+    if (name == null || name === false) return;
+    const clean = String(name).trim();
+    treeEdit('Name ' + id, O.setName(editor.getCode(), id, clean === node.title && !node.displayName ? '' : clean));
   }
 
   function buildObjects(code) {
     const box = $('objBox');
     box.textContent = '';
     objBars = new Map();
-    const a = O.analyze(code);
+    const t0 = performance.now();
+    const t = O.buildTree(code);
+    lastTree = t;
     const head = el('div', 'boxHead');
     head.appendChild(el('h3', null, T.objectsTitle));
+    const addB = el('button', 'small', '+ ' + T.treeAdd);
+    addB.id = 'treeAdd';
+    addB.addEventListener('click', safe('Hinzufügen', (e) => { const r = addB.getBoundingClientRect(); showAddMenu(null, r.left, r.bottom + 4); }));
+    head.appendChild(addB);
     box.appendChild(head);
-    if (a.error) { box.appendChild(el('p', 'hint', fmt(T.objectsError, { msg: a.error }))); return; }
-    if (!a.objects.length) { box.appendChild(el('p', 'hint', T.objectsEmpty)); return; }
-    if (selectedObj != null && selectedObj >= a.objects.length) selectedObj = null;
-    // Senkrechte Hilfslinien je Ebene, damit man sieht, was zu difference/if/for gehört
-    const guides = (depth) => {
-      const parts = [];
-      for (let d = 0; d < depth; d++) { const x = 10 + d * 18; parts.push('linear-gradient(to right, transparent ' + x + 'px, #c9d1dc ' + x + 'px, #c9d1dc ' + (x + 2) + 'px, transparent ' + (x + 2) + 'px)'); }
-      return parts.join(', ');
-    };
-    for (const t of a.tree) {
-      const indent = 4 + t.depth * 18 + 'px';
-      if (t.kind === 'group') {
-        const g = el('div', 'objGroup', T.groupNames[t.name] || t.name);
-        g.style.paddingLeft = indent;
-        g.style.backgroundImage = guides(t.depth);
-        box.appendChild(g);
-        continue;
+    if (t.error) box.appendChild(el('p', 'hint treeErr', fmt(T.treeError, { msg: t.error })));
+    if (!t.nodes.length && !t.error) box.appendChild(el('p', 'hint', T.objectsEmpty));
+    if (selectedId != null && !O.findNode(t, selectedId)) { selectedId = null; selectedObj = null; }
+    let rows = 0;
+    const addRows = (nodes, depth) => {
+      for (const n of nodes) {
+        rows++;
+        const open = !collapsed.has(tKey(n.id));
+        const row = el('div', 'treeRow' + (n.id === selectedId ? ' sel' : '') + (n.hidden ? ' hid' : '') + (n.kind === 'object' ? ' obj' : ' grp'));
+        row.dataset.id = n.id;
+        if (n.kind === 'object') row.dataset.index = n.objIndex;
+        row.style.paddingLeft = 4 + depth * 16 + 'px';
+        const tw = el('button', 'twisty' + (n.children.length ? (open ? ' open' : '') : ' none'), n.children.length ? '▸' : '');
+        tw.tabIndex = n.children.length ? 0 : -1;
+        tw.setAttribute('aria-label', open ? T.treeCollapse : T.treeExpand);
+        if (n.children.length) tw.addEventListener('click', safe('Aufklappen', (e) => {
+          e.stopPropagation();
+          if (open) collapsed.add(tKey(n.id)); else collapsed.delete(tKey(n.id));
+          saveUiState(); objSig = null; refreshParams(true);
+        }));
+        const main = el('button', 'treeMain');
+        const sum = n.kind === 'object' ? (O.inspect(code, n.objIndex) || {}).summary || '' : n.head2 || (n.chain.length ? n.chain.join(' · ') : '');
+        main.append(el('span', 'tIcon', treeIcon(n)), el('span', 'objTitle', treeTitle(n)), el('span', 'objSum', sum));
+        if (n.subtract) main.appendChild(el('span', 'objTag', T.objSubtract));
+        const MOD = { '!': T.modOnlyTag, '#': T.modMarkTag, '%': T.modGhostTag };
+        const m = n.modifier.replace('*', '');
+        if (m && MOD[m[0]]) main.appendChild(el('span', 'modTag', MOD[m[0]]));
+        main.addEventListener('click', safe('Knoten', () => { if (suppressClick) { suppressClick = false; return; } selectNode(selectedId === n.id ? null : n.id); }));
+        main.addEventListener('pointerdown', (e) => { try { treePointerDown(e, n, row); } catch (err) { logError('Ziehen', err); } });
+        main.addEventListener('contextmenu', (e) => e.preventDefault());
+        row.append(tw, main);
+        if (n.kind !== 'else') {
+          const eye = el('button', 'eye' + (n.hiddenSelf ? ' off' : n.hidden ? ' inh' : ''), n.hidden ? '⊘' : '◉');
+          eye.title = n.hiddenSelf ? T.treeShow : n.hidden ? T.treeHiddenByParent : T.treeHide;
+          eye.setAttribute('aria-label', eye.title);
+          eye.addEventListener('click', safe('Ausblenden', (e) => {
+            e.stopPropagation();
+            if (n.hidden && !n.hiddenSelf) { toast(T.treeHiddenByParent); return; }
+            setVisibility(n.id, n.hiddenSelf ? '' : '*');
+          }));
+          row.appendChild(eye);
+        }
+        box.appendChild(row);
+        if (n.id === selectedId) {
+          const panel = n.kind === 'object' ? inspector(O.inspect(code, n.objIndex)) : el('div', 'inspector');
+          panel.classList.add('treeProps');
+          if (n.kind !== 'object') {
+            panel.appendChild(el('div', 'insTitle', treeTitle(n)));
+            if (n.head2) panel.appendChild(el('div', 'insHint mono', n.head2));
+            const pi = n.kind === 'for' ? O.patternInfo(code, n.id) : null;
+            if (pi) panel.appendChild(patternFields(n.id, pi));
+            if (n.chain.length) panel.appendChild(el('div', 'insHint', fmt(T.treeChain, { list: n.chain.join(', ') })));
+            const foot = el('div', 'insFoot');
+            const goto = el('button', 'small', fmt(T.objShowCode, { n: n.line }));
+            goto.addEventListener('click', () => { showPane('code'); editor.gotoLine(n.line); });
+            foot.appendChild(goto);
+            panel.appendChild(foot);
+          }
+          if (n.kind !== 'else') panel.insertBefore(treeActions(n), panel.firstChild);
+          panel.style.marginLeft = 4 + depth * 16 + 20 + 'px';
+          box.appendChild(panel);
+        }
+        if (n.children.length && open) addRows(n.children, depth + 1);
       }
-      const info = O.inspect(code, t.index);
-      const row = el('button', 'objRow' + (t.index === selectedObj ? ' sel' : '') + (t.subtract ? ' sub' : ''));
-      row.dataset.index = t.index;
-      row.style.paddingLeft = indent;
-      if (t.depth) row.style.backgroundImage = guides(t.depth);
-      row.append(el('span', 'arrow', '▸'), el('span', 'objTitle', info.title), el('span', 'objSum', info.summary));
-      if (t.subtract) row.appendChild(el('span', 'objTag', T.objSubtract));
-      row.addEventListener('click', safe('Objekt', () => selectObject(selectedObj === t.index ? null : t.index)));
-      box.appendChild(row);
-      if (t.index === selectedObj) {
-        const ins = inspector(info);
-        ins.style.marginLeft = 4 + t.depth * 18 + 14 + 'px';
-        box.appendChild(ins);
+    };
+    addRows(t.nodes, 0);
+    // Module: nur lesen, Antippen springt in den Code
+    if (t.modules.length) {
+      const open = collapsed.has('§mods');
+      const mh = el('button', 'treeRow modHead' + (open ? ' openMods' : ''));
+      mh.append(el('span', 'twisty' + (open ? ' open' : ''), '▸'), el('span', 'objTitle', T.treeModules), el('span', 'objSum', String(t.modules.length)));
+      mh.addEventListener('click', safe('Module', () => { if (open) collapsed.delete('§mods'); else collapsed.add('§mods'); saveUiState(); objSig = null; refreshParams(true); }));
+      box.appendChild(mh);
+      if (open) for (const m of t.modules) {
+        const r = el('button', 'treeRow modRow');
+        r.style.paddingLeft = '20px';
+        r.append(el('span', 'tIcon', '⬡'), el('span', 'objTitle', m.name), el('span', 'objSum', fmt(T.treeLine, { n: m.line })));
+        r.addEventListener('click', () => { showPane('code'); editor.gotoLine(m.line); });
+        box.appendChild(r);
       }
     }
+    const ms = performance.now() - t0;
+    if (ms > 30) log('Baum aufgebaut: ' + rows + ' Knoten, ' + Math.round(ms) + ' ms');
+  }
+  // 10q.2: Muster-Knoten (aus „Muster …“): Anzahl und Abstand als Wert-Balken
+  function patternFields(id, pi) {
+    const sec = el('div', 'insGroup');
+    sec.appendChild(el('div', 'insTitle', pi.type === 'circular' ? T.treePatternCircular : T.treePatternLinear));
+    const row = el('div', 'vrow');
+    const err = el('div', 'pErr');
+    const commit = (key, v, live) => {
+      const r = O.setPattern(editor.getCode(), id, key, v);
+      if (!r.ok) { err.textContent = r.error === 'range' ? fmt(T.paramErrRange, { min: r.min, max: r.max }) : T.paramErrNan; return r; }
+      err.textContent = '';
+      if (applyEdit('m' + id + ':' + key, r.changes) && (!live || !slowModel)) requestRender({ param: true });
+      return r;
+    };
+    const fields = [{ key: 'n', label: T.treePatternN, value: pi.n, step: 1, min: 1, max: 500 }];
+    if (pi.type === 'linear') fields.push({ key: 'dist', label: T.treePatternDist, value: pi.dist, step: 1 });
+    for (const f of fields) {
+      const vb = valueBar({ label: f.label, value: f.value, step: f.step, min: f.min, max: f.max,
+        onInput: (v) => commit(f.key, v, true), onCommit: (v) => commit(f.key, v, false), onEnd: afterInteraction });
+      vb.el.dataset.key = 'pattern.' + f.key;
+      vb.bar.dataset.key = 'pattern.' + f.key;
+      row.appendChild(vb.el);
+      objBars.set('pattern.' + f.key, vb);
+    }
+    sec.append(row, err);
+    return sec;
+  }
+  // Sichtbarkeit + Umbenennen für den gewählten Knoten
+  function treeActions(n) {
+    const box = el('div', 'treeActs');
+    const cur = n.modifier.includes('*') ? '*' : n.modifier.replace('*', '').slice(0, 1);
+    const seg = el('div', 'treeSeg');
+    for (const [mod, label] of [['', T.modNormal], ['*', T.modHide], ['!', T.modOnly], ['#', T.modMark], ['%', T.modGhost]]) {
+      const b = el('button', 'seg' + (cur === mod ? ' on' : ''), label);
+      b.dataset.mod = mod || 'normal';
+      b.addEventListener('click', safe('Sichtbarkeit', () => { if (cur !== mod) setVisibility(n.id, mod); }));
+      seg.appendChild(b);
+    }
+    const rn = el('button', 'small', T.treeRename);
+    rn.dataset.act = 'rename';
+    rn.addEventListener('click', safe('Umbenennen', () => renameNode(n.id)));
+    box.append(seg, rn);
+    // 10q.2: zweite Reihe – Hinzufügen, Duplizieren, Löschen, Mehr (= Kontextmenü)
+    const row2 = el('div', 'treeActs2');
+    const mk = (act, label, fn, cls) => { const b = el('button', 'small' + (cls ? ' ' + cls : ''), label); b.dataset.act = act; b.addEventListener('click', safe(label, fn)); row2.appendChild(b); return b; };
+    mk('add', '+ ' + T.treeAdd, (e) => { const r = e.target.getBoundingClientRect(); showAddMenu(n.id, r.left, r.bottom + 4); });
+    mk('duplicate', T.treeDuplicate, () => actDuplicate(n.id));
+    mk('delete', T.treeDelete, () => actDelete(n.id), 'danger');
+    mk('more', T.treeMore, (e) => { const r = e.target.getBoundingClientRect(); showNodeMenu(n, r.left, r.bottom + 4); });
+    const wrap = el('div');
+    wrap.append(box, row2);
+    return wrap;
+  }
+  // ---------- 10q.2: Baum-Aktionen (Menü, Formular, Ziehen & Ablegen) ----------
+  // Kleines Menü an einer Stelle (Popover). items: [{ label, act, danger, disabled }] oder '-' (Trennlinie)
+  function closeMenu() { const m = $('treeMenu'); if (m) m.remove(); }
+  function showMenu(x, y, items, title) {
+    closeMenu();
+    const wrap = el('div');
+    wrap.id = 'treeMenu';
+    wrap.addEventListener('pointerdown', (e) => { if (e.target === wrap) closeMenu(); });
+    const box = el('div', 'menuBox');
+    if (title) box.appendChild(el('div', 'menuTitle', title));
+    for (const it of items) {
+      if (it === '-') { box.appendChild(el('div', 'menuSep')); continue; }
+      const b = el('button', 'menuItem' + (it.danger ? ' danger' : ''), it.label);
+      if (it.key) b.dataset.act = it.key;
+      b.disabled = !!it.disabled;
+      b.addEventListener('click', safe('Menü', () => { closeMenu(); it.act(); }));
+      box.appendChild(b);
+    }
+    wrap.appendChild(box);
+    document.body.appendChild(wrap);
+    const r = box.getBoundingClientRect();
+    box.style.left = Math.max(8, Math.min(window.innerWidth - r.width - 8, x)) + 'px';
+    box.style.top = Math.max(8, Math.min(window.innerHeight - r.height - 8, y)) + 'px';
+    return box;
+  }
+  // Formular im Menü: fields [{ key, label, value, step, min }], choice: { key, options: [[wert, text]], value } → Promise(Werte | null)
+  function showForm(x, y, title, fields, okText, choice) {
+    return new Promise((resolve) => {
+      const box = showMenu(x, y, [], title);
+      box.classList.add('menuForm');
+      const inputs = {};
+      let chosen = choice ? choice.value : null;
+      if (choice) {
+        const seg = el('div', 'treeSeg');
+        for (const [v, t] of choice.options) {
+          const b = el('button', 'seg' + (v === chosen ? ' on' : ''), t);
+          b.dataset.val = v;
+          b.addEventListener('click', () => { chosen = v; seg.querySelectorAll('.seg').forEach((x) => x.classList.toggle('on', x === b)); sync(); });
+          seg.appendChild(b);
+        }
+        box.appendChild(seg);
+      }
+      const rows = {};
+      for (const f of fields) {
+        const lab = el('label', 'formRow');
+        lab.appendChild(el('span', null, f.label));
+        const inp = el('input', 'num');
+        inp.type = 'text';
+        inp.inputMode = 'decimal';
+        inp.value = fmtNum(f.value);
+        inp.dataset.key = f.key;
+        inputs[f.key] = inp;
+        lab.appendChild(inp);
+        rows[f.key] = lab;
+        box.appendChild(lab);
+      }
+      const sync = () => { for (const f of fields) if (f.only) rows[f.key].classList.toggle('hidden', f.only !== chosen); };
+      sync();
+      const err = el('div', 'pErr');
+      box.appendChild(err);
+      const foot = el('div', 'menuFoot');
+      const cancel = el('button', 'small', T.cancel);
+      const ok = el('button', 'small primary', okText);
+      ok.id = 'formOk';
+      foot.append(cancel, ok);
+      box.appendChild(foot);
+      const done = (v) => { closeMenu(); resolve(v); };
+      cancel.addEventListener('click', () => done(null));
+      $('treeMenu').addEventListener('pointerdown', (e) => { if (e.target === $('treeMenu')) resolve(null); });
+      const submit = () => {
+        const out = {};
+        if (choice) out[choice.key] = chosen;
+        for (const f of fields) {
+          if (f.only && f.only !== chosen) continue;
+          const v = Number(String(inputs[f.key].value).trim().replace(',', '.'));
+          if (!Number.isFinite(v) || (f.min != null && v < f.min)) { err.textContent = fmt(T.paramErrMin, { min: fmtNum(f.min != null ? f.min : 0) }); inputs[f.key].focus(); return; }
+          out[f.key] = v;
+        }
+        done(out);
+      };
+      ok.addEventListener('click', submit);
+      box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } if (e.key === 'Escape') done(null); });
+      const first = fields.find((f) => !f.only || f.only === chosen);
+      if (first) setTimeout(() => { try { inputs[first.key].focus(); inputs[first.key].select(); } catch (e) { /* egal */ } }, 50);
+    });
+  }
+  const code0 = () => editor.getCode();
+  // Nach einer Einfüge-Aktion den neuen Knoten wählen (Stelle: letztes Zeichen des eingefügten Textes)
+  function selectInserted(r) {
+    const c = r.changes && r.changes[0];
+    if (!c || !c.insert) return;
+    const pos = c.from + c.insert.trimEnd().length - 1;
+    const node = O.nodeAt(O.buildTree(code0()), pos);
+    if (node) selectNode(node.id);
+  }
+  function actAdd(id, shape) {
+    if (shape === 'import') { addPart(); return; }
+    const r = O.addShape(code0(), id, shape);
+    if (treeEdit('Hinzufügen ' + shape + (id ? ' in ' + id : ''), r)) selectInserted(r);
+  }
+  async function actDelete(id) {
+    const r = O.deleteNode(code0(), id);
+    if (r.ok && r.baseChanged) {
+      const ok = await dialog({ title: T.treeDelete, text: T.treeBaseWarn, okText: T.treeDelete, danger: true });
+      if (!ok) return;
+    }
+    if (treeEdit('Löschen ' + id, r)) { selectedId = null; selectedObj = null; toast(T.treeDeleted); refreshParams(true); requestRender({ hlOnly: true }); }
+  }
+  function actDuplicate(id) { const r = O.duplicateNode(code0(), id); if (treeEdit('Duplizieren ' + id, r)) selectInserted(r); }
+  function actCombine(targetId, dragId, op) {
+    const r = O.combineNodes(code0(), targetId, dragId, op);
+    if (r.ok === false && r.error === 'nested') { toast(T.treeNested); return; }
+    if (treeEdit(op + ' ' + dragId + ' → ' + targetId, r)) { selectedId = null; selectedObj = null; refreshParams(true); }
+  }
+  function actMove(dragId, targetId, where) {
+    const r = O.moveNode(code0(), dragId, targetId, where);
+    if (r.ok === false && r.error === 'nested') { toast(T.treeNested); return; }
+    if (r.ok === false && r.error === 'notGroup') { toast(T.treeNotGroup); return; }
+    if (treeEdit('Verschieben ' + dragId + ' ' + where + ' ' + targetId, r)) {
+      selectedId = null; selectedObj = null; refreshParams(true);
+      if (r.baseChanged) toast(T.treeBaseMoved);
+    }
+  }
+  // Hülle eines Knotens (aus dem Hervorhebungs-Code gerendert) → Mitte oben, für die Bohrung
+  async function nodeBox(id) {
+    const hl = O.highlightNode(code0(), id);
+    if (!hl) return null;
+    if (!wasmModule) await wasmReady;
+    const r = await runScad(hl);
+    if (!r.stl) return null;
+    const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+    const re = /vertex\s+(\S+)\s+(\S+)\s+(\S+)/g;
+    let m;
+    while ((m = re.exec(r.stl))) for (let i = 0; i < 3; i++) { const v = Number(m[i + 1]); if (v < mn[i]) mn[i] = v; if (v > mx[i]) mx[i] = v; }
+    return Number.isFinite(mn[0]) ? { mn, mx } : null;
+  }
+  async function actHole(id, x, y) {
+    const prev = $('status').textContent;
+    status(T.treeHoleMeasure);
+    let b = null;
+    try { b = await nodeBox(id); } finally { status(prev); }
+    if (!b) { toast(T.treeHoleNoBox); return; }
+    const h = Math.round((b.mx[2] - b.mn[2]) * 100) / 100;
+    const v = await showForm(x, y, T.treeHole, [{ key: 'd', label: T.treeHoleD, value: 5, min: 0.1 }, { key: 'depth', label: T.treeHoleDepth, value: h, min: 0.1 }], T.treeHoleOk);
+    if (!v) return;
+    const r2 = (n) => Math.round(n * 100) / 100;
+    const r = O.addHole(code0(), id, { d: v.d, depth: v.depth, x: r2((b.mn[0] + b.mx[0]) / 2), y: r2((b.mn[1] + b.mx[1]) / 2), zTop: r2(b.mx[2]) });
+    if (treeEdit('Bohrung ⌀' + v.d + ' × ' + v.depth + ' in ' + id, r)) selectInserted({ changes: [r.changes[0]] });
+  }
+  async function actPattern(id, x, y) {
+    const v = await showForm(x, y, T.treePatternMake, [{ key: 'n', label: T.treePatternN, value: 4, min: 2 }, { key: 'dist', label: T.treePatternDist, value: 15, only: 'linear' }], T.treePatternOk,
+      { key: 'type', value: 'linear', options: [['linear', T.treePatternLinear], ['circular', T.treePatternCircular]] });
+    if (!v) return;
+    const r = O.makePattern(code0(), id, v);
+    if (treeEdit('Muster ' + v.type + ' n=' + v.n + ' auf ' + id, r)) selectNode(id);
+  }
+  function actDissolve(id) {
+    const r = O.dissolveNode(code0(), id);
+    if (r.ok === false && r.error === 'notUnion') { toast(T.treeDissolveOnly); return; }
+    if (treeEdit('Auflösen ' + id, r)) { selectedId = null; selectedObj = null; refreshParams(true); }
+  }
+  async function actModule(id) {
+    const t = O.buildTree(code0());
+    const node = O.findNode(t, id);
+    let k = 1;
+    while (t.modules.some((m) => m.name === 'teil' + k)) k++;
+    const def = node && node.displayName ? node.displayName.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '') : '';
+    const name = await dialog({ title: T.treeModule, text: T.treeModuleText, input: def || 'teil' + k, okText: T.treeModuleOk });
+    if (!name) return;
+    const r = O.toModule(code0(), id, name);
+    if (r.ok === false) { toast(r.error === 'taken' ? T.treeModuleTaken : T.treeStale); return; }
+    treeEdit('Zum Modul ' + r.name + ': ' + id, r);
+  }
+  function addMenuItems(id) {
+    return [['cube', T.shapeCube], ['cylinder', T.shapeCylinder], ['sphere', T.shapeSphere], ['text', T.shapeText], ['import', T.shapeImport]]
+      .map(([k, label]) => ({ key: 'add-' + k, label: '+ ' + label, act: () => actAdd(id, k) }));
+  }
+  function showAddMenu(id, x, y) { showMenu(x, y, addMenuItems(id), id ? T.treeAddInto : T.treeAddEnd); }
+  // Kontextmenü (langes Drücken bzw. „Mehr …“)
+  function showNodeMenu(n, x, y) {
+    if (n.kind === 'else') return;
+    const canDissolve = (n.kind === 'bool' && (n.name === 'union' || n.name === 'group')) || n.kind === 'block';
+    showMenu(x, y, [
+      { key: 'add', label: T.treeAdd + ' …', act: () => showAddMenu(n.id, x, y) },
+      { key: 'duplicate', label: T.treeDuplicate, act: () => actDuplicate(n.id) },
+      { key: 'hole', label: T.treeHole + ' …', act: () => actHole(n.id, x, y) },
+      { key: 'pattern', label: T.treePatternMake + ' …', act: () => actPattern(n.id, x, y) },
+      { key: 'dissolve', label: T.treeDissolve, disabled: !canDissolve, act: () => actDissolve(n.id) },
+      { key: 'module', label: T.treeModule + ' …', act: () => actModule(n.id) },
+      '-',
+      { key: 'rename', label: T.treeRename + ' …', act: () => renameNode(n.id) },
+      { key: 'hide', label: n.hiddenSelf ? T.treeShow : T.treeHide, disabled: n.hidden && !n.hiddenSelf, act: () => setVisibility(n.id, n.hiddenSelf ? '' : '*') },
+      { key: 'code', label: fmt(T.objShowCode, { n: n.line }), act: () => { showPane('code'); editor.gotoLine(n.line); } },
+      '-',
+      { key: 'delete', label: T.treeDelete, danger: true, act: () => actDelete(n.id) },
+    ], treeTitle(n));
   }
 
+  // Ziehen & Ablegen mit dem Finger: langes Drücken (0,45 s) hebt den Knoten an; ohne Bewegung loslassen = Kontextmenü.
+  // Ablegen: obere/untere Kante einer Zeile = davor/dahinter einordnen, Mitte = Menü (Abziehen, Vereinigen, Schnittmenge, In Gruppe).
+  let drag = null, press = null, suppressClick = false;
+  const LONG_MS = 450;
+  document.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false });
+  function treePointerDown(e, n, row) {
+    if (e.button > 0 || n.kind === 'else') return;
+    const start = { x: e.clientX, y: e.clientY };
+    const onMove = (ev) => {
+      if (drag) { dragMove(ev); return; }
+      if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 10) end(); // Scrollen, kein langes Drücken
+    };
+    const onUp = (ev) => { const d = drag; end(); if (d) dragEnd(d, ev); };
+    const end = () => {
+      clearTimeout(timer);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      press = null;
+    };
+    const onCancel = () => { end(); if (drag) dragAbort(); };
+    const timer = setTimeout(() => { if (press) dragStart(n, row, start); }, LONG_MS);
+    press = { n };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+  }
+  function dragStart(n, row, start) {
+    suppressClick = true;
+    const ghost = el('div', 'dragGhost', treeIcon(n) + ' ' + treeTitle(n));
+    document.body.appendChild(ghost);
+    ghost.style.left = start.x + 12 + 'px';
+    ghost.style.top = start.y + 12 + 'px';
+    row.classList.add('dragging');
+    drag = { n, row, ghost, start, moved: false, target: null, zone: null, last: start };
+    try { if (navigator.vibrate) navigator.vibrate(15); } catch (e) { /* egal */ }
+    autoScroll();
+  }
+  function clearDrop() { $('objBox').querySelectorAll('.dropBefore, .dropAfter, .dropOn').forEach((r) => r.classList.remove('dropBefore', 'dropAfter', 'dropOn')); }
+  function dragMove(ev) {
+    const d = drag;
+    d.last = { x: ev.clientX, y: ev.clientY };
+    if (!d.moved && Math.hypot(ev.clientX - d.start.x, ev.clientY - d.start.y) > 8) d.moved = true;
+    d.ghost.style.left = ev.clientX + 12 + 'px';
+    d.ghost.style.top = ev.clientY + 12 + 'px';
+    clearDrop();
+    d.target = null; d.zone = null;
+    const under = document.elementFromPoint(ev.clientX, ev.clientY);
+    const tr = under && under.closest && under.closest('#objBox .treeRow[data-id]');
+    if (!tr) return;
+    const tid = tr.dataset.id;
+    if (tid === d.n.id || tid.startsWith(d.n.id + '/')) return; // nicht auf sich selbst / eigene Kinder
+    const r = tr.getBoundingClientRect();
+    const f = (ev.clientY - r.top) / r.height;
+    d.target = tid;
+    d.zone = f < 0.28 ? 'before' : f > 0.72 ? 'after' : 'on';
+    tr.classList.add(d.zone === 'before' ? 'dropBefore' : d.zone === 'after' ? 'dropAfter' : 'dropOn');
+  }
+  function autoScroll() {
+    if (!drag) return;
+    const sc = $('params');
+    const r = sc.getBoundingClientRect();
+    const y = drag.last.y;
+    const edge = 48;
+    if (y < r.top + edge) sc.scrollTop -= Math.ceil((r.top + edge - y) / 4);
+    else if (y > r.bottom - edge) sc.scrollTop += Math.ceil((y - (r.bottom - edge)) / 4);
+    requestAnimationFrame(autoScroll);
+  }
+  function dragAbort() {
+    if (!drag) return;
+    drag.ghost.remove();
+    drag.row.classList.remove('dragging');
+    clearDrop();
+    drag = null;
+    setTimeout(() => { suppressClick = false; }, 50);
+  }
+  function dragEnd(d, ev) {
+    const { n, target, zone, moved } = d;
+    dragAbort();
+    if (!moved) { showNodeMenu(n, ev.clientX, ev.clientY); return; }
+    if (!target) return;
+    log('Baum: Ablegen ' + n.id + ' → ' + target + ' (' + zone + ')');
+    if (zone === 'before' || zone === 'after') { actMove(n.id, target, zone); return; }
+    const t = O.findNode(O.buildTree(code0()), target);
+    if (!t) return;
+    const groupLike = ['bool', 'for', 'transform', 'call', 'block', 'if', 'else'].includes(t.kind);
+    const items = t.kind === 'else' ? [] : [
+      { key: 'difference', label: fmt(T.dropSubtract, { a: treeTitle(n), b: treeTitle(t) }), act: () => actCombine(target, n.id, 'difference') },
+      { key: 'union', label: T.dropUnion, act: () => actCombine(target, n.id, 'union') },
+      { key: 'intersection', label: T.dropIntersect, act: () => actCombine(target, n.id, 'intersection') },
+    ];
+    if (groupLike) items.push('-', { key: 'into', label: fmt(T.dropInto, { b: treeTitle(t) }), act: () => actMove(n.id, target, 'into') });
+    showMenu(ev.clientX, ev.clientY, items, fmt(T.dropTitle, { a: treeTitle(n), b: treeTitle(t) }));
+  }
+
+
   function updateObjects(code) {
-    const a = O.analyze(code);
-    $('objBox').querySelectorAll('.objRow').forEach((row) => {
+    $('objBox').querySelectorAll('.treeRow.obj').forEach((row) => {
       const info = O.inspect(code, Number(row.dataset.index));
-      if (info) row.querySelector('.objSum').textContent = info.summary;
+      const s = row.querySelector('.objSum');
+      if (info && s) s.textContent = info.summary;
     });
-    if (selectedObj == null || !a.objects[selectedObj]) return;
+    if (selectedId != null) {
+      const pi = O.patternInfo(code, selectedId);
+      if (pi) { const bn = objBars.get('pattern.n'); if (bn) bn.set(pi.n); const bd = objBars.get('pattern.dist'); if (bd && pi.dist != null) bd.set(pi.dist); }
+    }
+    if (selectedObj == null) return;
     const info = O.inspect(code, selectedObj);
+    if (!info) return;
     for (const gr of info.groups) for (const f of gr.fields) { const b = objBars.get(f.key); if (b && f.editable) b.set(f.value); }
   }
 
@@ -1566,6 +2073,7 @@
     box.append(btns, decide);
     state.appendChild(box);
     selectedObj = null;
+    selectedId = null;
     viewer.showHighlight(null);
     $('btnStl').disabled = true; $('btnSlicer').disabled = true;
     requestRender({ code: r.code, preview: true });
@@ -2032,6 +2540,7 @@
           pick: (v) => { saveSettings({ lang: v }); setLang(v || settings.sysLang || 'de', true); showSettings(); } },
         { id: 'setTheme', label: T.setTheme, options: [['system', T.setAuto], ['light', T.themeLight], ['dark', T.themeDark]], cur: settings.theme || 'system',
           pick: (v) => pick({ theme: v })(), note: T.settingsNote },
+        { id: 'setEditStart', label: T.setEditStart, options: [['code', T.tabCode], ['tree', T.tabParams]], cur: settings.editStart || 'code', pick: (v) => pick({ editStart: v })(), note: T.setEditStartNote },
         { id: 'setOpenLast', label: T.setOpenLast, options: [[false, T.setOff], [true, T.setOn]], cur: !!settings.openLast, pick: (v) => pick({ openLast: v })() },
         { id: 'setFontSize', label: T.setFontSize + ' (pt)', options: fonts.map((v) => [v, String(v)]), cur: settings.fontSize, pick: (v) => pick({ fontSize: v })() },
         { id: 'setHistoryMax', label: T.setHistoryMax, options: hist.map((v) => [v, String(v)]), cur: settings.historyMax, pick: (v) => pick({ historyMax: v })() },
@@ -2121,6 +2630,8 @@
         paramSig = null;
         collapsed = new Set(Array.isArray(current.collapsed) ? current.collapsed : []);
         selectedObj = null;
+        selectedId = null;
+        cursorSynced = -1;
         objSig = null;
         presets = P.cleanPresets(current.presets);
         pickCode = null;
@@ -2143,6 +2654,7 @@
         showConsole([]);
         showScreen('project');
         updateDirty();
+        if (settings.editStart === 'tree') showPane('params'); // 10q: Einstellung „Bearbeiten: Baum“
         refreshParams(false);
         render().catch((e) => { status(fmt(T.error, { msg: e.message }), true); logError('render', e); });
       } catch (e) { logError('openProject', e); }
@@ -2282,7 +2794,7 @@
     _viewer: () => viewer, // nur für Tests
     _editor: () => editor, // nur für Tests
     _simSafeTop: (px) => { document.documentElement.style.setProperty('--safeTop', px + 'px'); updateNavMode(); return navMode; }, // nur Container-Tests
-    _state: () => JSON.stringify({ navMode, toolsScroll: (() => { const t = document.querySelector('header .tools'); return { sw: t.scrollWidth, cw: t.clientWidth, fadeR: t.classList.contains('fadeR') }; })(), consoleOpen, histOpen: !!$('aiHistory') && !$('aiHistory').classList.contains('hidden'), agent: $('aiAgent') ? $('aiAgent').value : null, theme: document.documentElement.dataset.theme, themeSetting: settings.theme, statusIn: $('status').parentNode.id, screen: current && !$('screenProject').classList.contains('hidden') ? 'project' : 'list', rendering, wasm: !!wasmModule, pane, viewMode: settings.viewMode, split: splitPct(), slowModel, sel: selectedObj, aiBusy, aiPreview: !!aiPreview, comparing: viewer.isComparing(), sketching, aiSketch: !!aiSketch, aiFiles: aiFiles.map((f) => f.name) }),
+    _state: () => JSON.stringify({ navMode, toolsScroll: (() => { const t = document.querySelector('header .tools'); return { sw: t.scrollWidth, cw: t.clientWidth, fadeR: t.classList.contains('fadeR') }; })(), consoleOpen, histOpen: !!$('aiHistory') && !$('aiHistory').classList.contains('hidden'), agent: $('aiAgent') ? $('aiAgent').value : null, theme: document.documentElement.dataset.theme, themeSetting: settings.theme, statusIn: $('status').parentNode.id, screen: current && !$('screenProject').classList.contains('hidden') ? 'project' : 'list', rendering, wasm: !!wasmModule, pane, viewMode: settings.viewMode, split: splitPct(), slowModel, sel: selectedObj, selId: selectedId, aiBusy, aiPreview: !!aiPreview, comparing: viewer.isComparing(), sketching, aiSketch: !!aiSketch, aiFiles: aiFiles.map((f) => f.name) }),
   };
 
   // ---------- Start ----------

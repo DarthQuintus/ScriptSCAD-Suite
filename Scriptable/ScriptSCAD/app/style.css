@@ -718,3 +718,75 @@ body.navMode.listScreen #bar { margin-top: 0; }
 #setBox .aboutDonate h4 { margin-top: 12px; }
 #setBox .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 #setBox .aboutDonate .hint { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+
+/* ======================================================================================
+   10q: Baum (Feature-Baum statt Objektliste) – Zeilen mit Aufklapp-Pfeil, Symbol, Name, Kurzinfo, Auge
+   ====================================================================================== */
+#objBox .treeRow { display: flex; align-items: center; gap: 2px; width: 100%; min-height: 44px; border-bottom: 1px solid var(--line); color: var(--fg); }
+#objBox .treeRow button { background: none; border: none; box-shadow: none; color: inherit; border-radius: 0; padding: 0; min-height: 44px; }
+#objBox .treeRow .twisty { flex: 0 0 26px; width: 26px; font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; transition: transform .15s; }
+#objBox .treeRow .twisty.open { transform: rotate(90deg); }
+#objBox .treeRow .twisty.none { visibility: hidden; }
+#objBox .treeRow .treeMain { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; text-align: left; font-weight: 600; font-family: var(--sans); font-size: 15px; }
+#objBox .treeRow .tIcon { flex: 0 0 20px; text-align: center; font-family: var(--mono); color: var(--accentText); font-weight: 400; }
+#objBox .treeRow.grp .tIcon { color: var(--muted); }
+#objBox .treeRow .objTitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+#objBox .treeRow .objSum { flex: 1; min-width: 0; font: 13px var(--mono); color: var(--muted); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#objBox .treeRow .objTag { font-size: 12px; color: var(--err); font-weight: 400; white-space: nowrap; }
+#objBox .treeRow .modTag { font: 12px var(--mono); color: var(--accentText); white-space: nowrap; }
+#objBox .treeRow .eye { flex: 0 0 40px; width: 40px; font-size: 17px; color: var(--muted); }
+#objBox .treeRow .eye.off { color: var(--err); }
+#objBox .treeRow .eye.inh { opacity: .5; }
+#objBox .treeRow.hid .treeMain { opacity: .45; text-decoration: line-through; text-decoration-thickness: 1px; }
+#objBox .treeRow.sel { background: var(--fill); box-shadow: inset 3px 0 0 var(--accent); }
+#objBox .treeRow.modHead, #objBox .treeRow.modRow { text-align: left; gap: 8px; padding: 0 4px; font-weight: 600; background: none; border-radius: 0; border-left: none; border-right: none; border-top: none; }
+#objBox .treeRow.modHead .twisty { flex: 0 0 22px; }
+#objBox .treeRow.modHead.openMods .twisty { transform: rotate(90deg); }
+#objBox .treeErr { color: var(--err); }
+#objBox .treeProps { margin-top: 4px; }
+#objBox .insHint.mono { font-family: var(--mono); }
+#objBox .treeActs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 2px; }
+#objBox .treeSeg { display: flex; flex-wrap: wrap; border: 1px solid var(--line); }
+#objBox .treeSeg .seg { border: none; border-right: 1px solid var(--line); padding: 6px 9px; min-height: 36px; font-size: 13px; background: transparent; color: var(--fg); border-radius: 0; }
+#objBox .treeSeg .seg:last-child { border-right: none; }
+#objBox .treeSeg .seg.on { background: var(--accent); color: var(--onAccent); font-weight: 700; }
+#varBox .paramsHead { margin-top: 4px; }
+#varBox .treeFold { display: flex; align-items: center; gap: 6px; width: 100%; background: none; border: none; box-shadow: none; padding: 0; min-height: 40px; color: var(--fg); text-align: left; border-radius: 0; }
+#varBox .treeFold h3 { flex: 0 1 auto; }
+#varBox .treeFold .twisty { width: 18px; font-size: 12px; color: var(--muted); display: inline-flex; justify-content: center; transition: transform .15s; }
+#varBox .treeFold .twisty.open { transform: rotate(90deg); }
+#varBox .treeFold .secCount { font-size: 13px; color: var(--muted); }
+#varBox.closed > :not(.boxHead) { display: none; }
+#varBox.closed .boxHead > button:not(.treeFold) { display: none; }
+/* 10q.2: Aktionen, Menü, Ziehen & Ablegen */
+#objBox, #objBox * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#objBox input { -webkit-user-select: text; user-select: text; }
+#objBox .boxHead #treeAdd { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+#objBox .treeActs2 { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+#objBox .treeActs2 button { min-height: 36px; padding: 6px 10px; font-size: 13px; }
+#objBox .treeActs2 button.danger { color: var(--danger); }
+#objBox .treeRow.dragging { opacity: .35; }
+#objBox .treeRow.dropOn { background: var(--accentSoft); box-shadow: inset 0 0 0 2px var(--accent); }
+#objBox .treeRow.dropBefore { box-shadow: inset 0 3px 0 var(--accent); }
+#objBox .treeRow.dropAfter { box-shadow: inset 0 -3px 0 var(--accent); }
+.dragGhost { position: fixed; z-index: 60; pointer-events: none; padding: 8px 12px; background: var(--solid); color: var(--fg); border: 2px solid var(--accent);
+  font: 600 14px var(--sans); box-shadow: 0 6px 20px rgba(0,0,0,.25); white-space: nowrap; }
+#treeMenu { position: fixed; inset: 0; z-index: 70; background: transparent; }
+#treeMenu .menuBox { position: fixed; min-width: 220px; max-width: min(340px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto;
+  background: var(--solid); color: var(--fg); border: 1px solid var(--edge); box-shadow: 0 10px 30px rgba(0,0,0,.25); padding: 4px 0; }
+#treeMenu .menuTitle { font: 700 12px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 8px 14px 6px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#treeMenu .menuItem { display: block; width: 100%; text-align: left; border: none; border-radius: 0; background: none; color: var(--fg); padding: 0 14px; min-height: 44px; font-size: 15px; box-shadow: none; }
+#treeMenu .menuItem:disabled { opacity: .4; }
+#treeMenu .menuItem.danger { color: var(--danger); }
+#treeMenu .menuSep { height: 1px; background: var(--line); margin: 4px 0; }
+#treeMenu .menuForm { padding: 4px 12px 10px; }
+#treeMenu .menuForm .menuTitle { padding: 8px 0 6px; }
+#treeMenu .formRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0; font-size: 15px; }
+#treeMenu .formRow.hidden { display: none; }
+#treeMenu .formRow input { width: 90px; min-height: 36px; padding: 4px 8px; font: 15px var(--mono); background: var(--field); color: var(--fg); border: 1px solid var(--line); }
+#treeMenu .treeSeg { display: flex; border: 1px solid var(--line); margin: 6px 0; }
+#treeMenu .treeSeg .seg { flex: 1; border: none; border-radius: 0; background: transparent; color: var(--fg); min-height: 36px; font-size: 13px; }
+#treeMenu .treeSeg .seg.on { background: var(--accent); color: var(--onAccent); font-weight: 700; }
+#treeMenu .menuFoot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+#treeMenu .pErr { color: var(--err); font-size: 13px; min-height: 0; }

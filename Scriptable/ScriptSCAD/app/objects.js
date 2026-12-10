@@ -173,6 +173,7 @@
       if (t2.t === 'id' && (t2.v === 'module' || t2.v === 'function')) {
         node.type = t2.v;
         node.name = peek(1) && peek(1).v;
+        node.kwFrom = t2.from;
         p += 2;
         if (isOp(peek(), '(')) args();
         if (t2.v === 'function') { skipExpr([';']); node.to = toks[p] ? toks[p].to : src.length; p++; return node; }
@@ -203,6 +204,7 @@
       if (t2.t === 'id' && t2.v === 'if' && isOp(peek(1), '(')) {
         node.type = 'if';
         node.modifier = modifier;
+        node.kwFrom = t2.from;
         p++;
         const ar = args();
         node.headTo = toks[p - 1].to;
@@ -224,6 +226,7 @@
         node.modifier = modifier;
         node.name = t2.v;
         node.nameFrom = t2.from;
+        node.kwFrom = t2.from;
         p++;
         const ar = args();
         node.args = ar.list;
@@ -271,38 +274,44 @@
     }
     const objects = [];
     const tree = [];
-    function walk(n, depth, subtract) {
+    // 10q: mit * deaktivierte Teile werden nicht mehr übersprungen, sondern als hidden markiert (Baum zeigt sie grau)
+    function walk(n, depth, subtract, hidden) {
       if (!n) return;
       if (n.type === 'module' || n.type === 'function' || n.type === 'assign' || n.type === 'include' || n.type === 'empty') return;
-      if (n.type === 'block') { n.children.forEach((c) => walk(c, depth, subtract)); return; }
-      if (n.type === 'call' && n.modifier && n.modifier.includes('*')) return; // deaktiviert
+      if (n.type === 'block') { n.children.forEach((c) => walk(c, depth, subtract, hidden)); return; }
+      if (n.modifier && n.modifier.includes('*')) hidden = true;
       if (n.type === 'call' && isObjectCall(n, modules)) {
-        const obj = { index: objects.length, node: n, name: n.name, chain: chainOf(n), subtract };
+        const obj = { index: objects.length, node: n, name: n.name, chain: chainOf(n), subtract, hidden };
         objects.push(obj);
-        tree.push({ kind: 'object', index: obj.index, depth, subtract });
+        tree.push({ kind: 'object', index: obj.index, depth, subtract, hidden });
         return;
       }
-      if (n.type === 'call' && TRANSFORM.has(n.name)) { walk(n.child, depth, subtract); return; }
+      if (n.type === 'call' && TRANSFORM.has(n.name)) { walk(n.child, depth, subtract, hidden); return; }
       if (n.type === 'call' && BOOLEAN.has(n.name)) {
-        tree.push({ kind: 'group', name: n.name, depth, subtract });
-        const kids = n.child ? (n.child.type === 'block' ? n.child.children.filter((c) => c.type !== 'empty') : [n.child]) : [];
-        kids.forEach((c, i) => walk(c, depth + 1, n.name === 'difference' && i > 0));
+        tree.push({ kind: 'group', name: n.name, depth, subtract, hidden });
+        kidsOfCall(n).forEach((c, i) => walk(c, depth + 1, n.name === 'difference' && i > 0, hidden));
         return;
       }
       if (n.type === 'call' && CONTROL.has(n.name)) {
-        tree.push({ kind: 'group', name: n.name, depth, subtract });
-        walk(n.child, depth + 1, subtract);
+        tree.push({ kind: 'group', name: n.name, depth, subtract, hidden });
+        walk(n.child, depth + 1, subtract, hidden);
         return;
       }
       if (n.type === 'if') {
-        tree.push({ kind: 'group', name: 'if', depth, subtract });
-        n.children.forEach((c) => walk(c, depth + 1, subtract));
+        tree.push({ kind: 'group', name: 'if', depth, subtract, hidden });
+        n.children.forEach((c) => walk(c, depth + 1, subtract, hidden));
         return;
       }
-      if (n.type === 'call') walk(n.child, depth, subtract);
+      if (n.type === 'call') walk(n.child, depth, subtract, hidden);
     }
-    root.children.forEach((c) => walk(c, 0, false));
+    root.children.forEach((c) => walk(c, 0, false, false));
     return { objects, tree, assigns, modules, error, root };
+  }
+
+  // Kinder einer Anweisung mit Block oder einzelnem Kind (leere Anweisungen ausgelassen)
+  function kidsOfCall(n) {
+    if (!n.child) return [];
+    return n.child.type === 'block' ? n.child.children.filter((c) => c.type !== 'empty') : [n.child];
   }
 
   // Transformationen direkt vor dem Objekt (nur solche, deren einziges Kind die Kette ist), von außen nach innen
@@ -357,16 +366,24 @@
     const a = analyze(src);
     const obj = a.objects[index];
     if (!obj) return null;
+    return highlightAst(src, a, obj.node);
+  }
+  // Wie highlightCode, Ziel ist ein beliebiger Knoten (Objekt, Gruppe, if …); a = analyze-Ergebnis (braucht nur root)
+  function highlightAst(src, a, target) { // a wird nicht gebraucht (Wurzel über parent), bleibt für Aufrufer gleich
+    let top = target;
+    while (top.parent && top.parent.type !== 'root') top = top.parent;
+    const rootNode = top.parent;
     const path = [];
-    for (let n = obj.node; n && n.type !== 'root'; n = n.parent) path.unshift(n);
+    for (let n = target; n && n.type !== 'root'; n = n.parent) path.unshift(n);
+    const obj = { node: target };
     const out = [];
-    for (const s of a.root.children) {
+    for (const s of rootNode.children) {
       if (s === path[0]) continue;
       if (['assign', 'module', 'function', 'include'].includes(s.type)) out.push(src.slice(s.from, s.to));
     }
     function emit(i) {
       const n = path[i];
-      if (n === obj.node) return src.slice(n.nameFrom, n.to);
+      if (n === obj.node) return src.slice(n.kwFrom != null ? n.kwFrom : n.from, n.to);
       const next = path[i + 1];
       if (n.type === 'block') return emit(i + 1);
       if (n.type === 'if') {
@@ -708,10 +725,438 @@
   // Struktur-Kennung der Objektliste (ändert sich nicht, wenn nur Zahlen geändert werden)
   function signature(src) {
     const a = analyze(src);
-    return a.tree.map((t) => t.kind + t.depth + (t.kind === 'object' ? a.objects[t.index].name + a.objects[t.index].chain.map((c) => c.name).join('') : t.name) + (t.subtract ? '-' : '')).join('|') + (a.error ? '!' : '');
+    return a.tree.map((t) => t.kind + t.depth + (t.kind === 'object' ? a.objects[t.index].name + a.objects[t.index].chain.map((c) => c.name).join('') : t.name) + (t.subtract ? '-' : '') + (t.hidden ? '*' : '')).join('|') + (a.error ? '!' : '');
   }
 
-  const api = { setLabels, tokenize, parse, analyze, getArg, insertArg, usageCount, highlightCode, inspect, setField, applyChanges, signature, fmtNum, PRIMITIVES };
+  // ---------- Baum (10q, Phase 1 Feature-Baum) ----------
+  // buildTree(src) → { nodes, modules, error, objects }
+  //  nodes: verschachtelt { id, kind, name, title, label, displayName, children, subtract, modifier, hidden, hiddenSelf, objIndex?, chain, line, from, to }
+  //   kind: object | bool (union/difference/…/hull/minkowski) | for (for/let/each …) | if | else | transform (Transformation mit mehreren Kindern)
+  //         | call (unbekannter Aufruf mit Kindern, z. B. BOSL2 diff()) | block ({ … } ohne Aufruf)
+  //   id: Pfad der Positionen im Baum, z. B. "0/2/1" – bleibt gleich, wenn sich nur Zahlen ändern (Auswahl/Aufklappen bleiben erhalten)
+  //   from/to: ganze Anweisung im Code (mit Modifikator und Kette), line: Zeile ihres Anfangs
+  //   chain: eingeklappte Transformationen davor (Namen), z. B. ['translate', 'rotate']
+  //  modules: [{ name, line, from }] – Modul-Definitionen (nur lesen, zum Code springen)
+  const NAME_LINE = /^[ \t]*\/\/[ \t]*@name[ \t]+(.*?)[ \t]*$/;
+  const NAME_INLINE = /\/\*[ \t]*@name[ \t]+(.*?)[ \t]*\*\/[ \t]*$/;
+  function lineStarts(src) { const ls = [0]; for (let i = 0; i < src.length; i++) if (src.charCodeAt(i) === 10) ls.push(i + 1); return ls; }
+  function lineAt(ls, pos) { let lo = 0, hi = ls.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (ls[m] <= pos) lo = m; else hi = m - 1; } return lo + 1; }
+  // Name-Kommentar direkt vor einer Anweisung: „// @name …“ in der Zeile darüber oder „/* @name … */“ direkt davor
+  function nameComment(src, from) {
+    const before = src.slice(Math.max(0, src.lastIndexOf('\n', from - 1) + 1), from);
+    let m = NAME_INLINE.exec(before);
+    if (m) { const at = from - before.length + m.index; return { name: m[1], from: at, to: from, inline: true }; }
+    if (before.trim() !== '') return null; // etwas anderes steht davor in der Zeile
+    const lineStart = from - before.length;
+    if (lineStart === 0) return null;
+    const prevStart = src.lastIndexOf('\n', lineStart - 2) + 1;
+    const prev = src.slice(prevStart, lineStart - 1);
+    m = NAME_LINE.exec(prev);
+    if (!m) return null;
+    return { name: m[1], from: prevStart, to: lineStart, inline: false };
+  }
+  // Statement-Kinder eines Knotens (für Blöcke, Aufrufe, if)
+  // echo(…); / assert(…); ohne Kind erzeugen keine Geometrie → nicht im Baum
+  const silent = (c) => c.type === 'call' && NO_OBJECT.has(c.name) && !c.child;
+  function stmtKids(n) {
+    if (!n) return [];
+    if (n.type === 'block') return n.children.filter((c) => c.type !== 'empty' && c.type !== 'assign' && c.type !== 'module' && c.type !== 'function' && c.type !== 'include' && !silent(c));
+    if (n.type === 'call') return kidsOfCall(n).filter((c) => c.type !== 'assign' && !silent(c));
+    return [];
+  }
+  function buildTree(src) {
+    const a = analyze(src);
+    const ls = lineStarts(src);
+    const objIdx = new Map(a.objects.map((o) => [o.node, o.index]));
+    const isObj = (n) => n.type === 'call' && objIdx.has(n);
+    function make(head, id, subtract, parentHidden) {
+      // Durch Transformationen mit genau einem Kind (und Blöcke mit genau einer Anweisung) hindurch → Kette
+      let n = head;
+      const stmts = [head];
+      const chain = [];
+      for (;;) {
+        if (n.type === 'block') { const k = stmtKids(n); if (k.length !== 1) break; n = k[0]; stmts.push(n); continue; }
+        if (n.type === 'call' && TRANSFORM.has(n.name)) { const k = stmtKids(n); if (k.length !== 1) break; chain.push(n.name); n = k[0]; stmts.push(n); continue; }
+        if (n.type === 'call' && NO_OBJECT.has(n.name)) { const k = stmtKids(n); if (k.length !== 1) break; n = k[0]; stmts.push(n); continue; } // echo(…) cube(…)
+        break;
+      }
+      const modifier = stmts.map((x) => x.modifier || '').join('');
+      const hiddenSelf = modifier.includes('*');
+      const hidden = parentHidden || hiddenSelf;
+      const nm = nameComment(src, head.from);
+      const node = { id, kind: 'block', name: '', chain, children: [], subtract: !!subtract, modifier, hidden, hiddenSelf,
+        displayName: nm ? nm.name : '', from: head.from, to: head.to, line: lineAt(ls, head.from), ast: n, head, stmts };
+      const kids = (list, sub) => list.forEach((c, i) => node.children.push(make(c, id + '/' + i, sub ? sub(i) : false, hidden)));
+      if (isObj(n)) { node.kind = 'object'; node.name = n.name; node.objIndex = objIdx.get(n); }
+      else if (n.type === 'call' && BOOLEAN.has(n.name)) { node.kind = 'bool'; node.name = n.name; kids(stmtKids(n), n.name === 'difference' ? (i) => i > 0 : null); }
+      else if (n.type === 'call' && CONTROL.has(n.name)) { node.kind = 'for'; node.name = n.name; node.head2 = src.slice(n.nameFrom, n.close + 1); kids(stmtKids(n)); }
+      else if (n.type === 'call' && TRANSFORM.has(n.name)) { node.kind = 'transform'; node.name = n.name; kids(stmtKids(n)); }
+      else if (n.type === 'call') { node.kind = 'call'; node.name = n.name; kids(stmtKids(n)); }
+      else if (n.type === 'if') {
+        node.kind = 'if'; node.name = 'if'; node.head2 = 'if (' + n.cond + ')';
+        const thenKids = n.thenStmt && n.thenStmt.type === 'block' ? stmtKids(n.thenStmt) : n.thenStmt ? [n.thenStmt] : [];
+        kids(thenKids);
+        if (n.elseStmt) {
+          const e = n.elseStmt;
+          const el = { id: id + '/' + thenKids.length, kind: 'else', name: 'else', chain: [], children: [], subtract: false, modifier: '', hidden, hiddenSelf: false,
+            displayName: '', title: 'else', label: 'else', from: e.from, to: e.to, line: lineAt(ls, e.from), ast: e, head: e, stmts: [e] };
+          const ek = e.type === 'block' ? stmtKids(e) : [e];
+          ek.forEach((c, i) => el.children.push(make(c, el.id + '/' + i, false, hidden)));
+          node.children.push(el);
+        }
+      } else if (n.type === 'block') { node.kind = 'block'; kids(stmtKids(n)); }
+      node.title = node.kind === 'object' ? (L.names[node.name] || node.name) : node.name;
+      node.label = node.displayName || node.title;
+      return node;
+    }
+    const top = a.root.children.filter((c) => !['assign', 'module', 'function', 'include', 'empty'].includes(c.type) && !silent(c));
+    const nodes = top.map((c, i) => make(c, String(i), false, false));
+    const modules = a.root.children.filter((c) => c.type === 'module').map((m) => ({ name: m.name, line: lineAt(ls, m.from), from: m.from }));
+    return { nodes, modules, error: a.error, objects: a.objects };
+  }
+  function eachNode(nodes, fn) { for (const n of nodes) { fn(n); eachNode(n.children, fn); } }
+  function findNode(tree, id) { let r = null; eachNode(tree.nodes, (n) => { if (n.id === id) r = n; }); return r; }
+  // Innerster Knoten, der die Code-Stelle pos enthält (Code-Cursor → Baum)
+  function nodeAt(tree, pos) {
+    let best = null;
+    eachNode(tree.nodes, (n) => { if (pos >= n.from && pos <= n.to && (!best || n.to - n.from <= best.to - best.from)) best = n; });
+    return best;
+  }
+  // Struktur-Kennung des Baums: ändert sich bei Aufbau, Namen, Modifikatoren – nicht bei Zahlen
+  function treeSignature(src) {
+    const t = buildTree(src);
+    const parts = [];
+    eachNode(t.nodes, (n) => parts.push(n.id + n.kind + n.name + n.chain.join('') + (n.subtract ? '-' : '') + n.modifier + (n.hidden ? 'h' : '') + '«' + n.displayName + '»'));
+    return parts.join('|') + '#' + t.modules.map((m) => m.name).join(',') + (t.error ? '!' + t.error : '');
+  }
+
+  // Sichtbarkeit (10q): genau ein Modifikator je Knoten – vorhandene auf dem Weg (Kette) werden entfernt.
+  // mod: '' (normal) | '*' (ausblenden) | '!' (nur dieses zeigen) | '#' (hervorheben) | '%' (durchsichtig)
+  function setModifier(src, id, mod) {
+    const t = buildTree(src);
+    const node = findNode(t, id);
+    if (!node || node.kind === 'else') return { ok: false, error: 'stale' };
+    if (!['', '*', '!', '#', '%'].includes(mod)) return { ok: false, error: 'mod' };
+    const changes = [];
+    for (const s of node.stmts) {
+      if (s.kwFrom == null) continue;
+      if (s === node.head) changes.push({ from: s.from, to: s.kwFrom, insert: mod });
+      else if (s.modifier) changes.push({ from: s.from, to: s.kwFrom, insert: '' });
+    }
+    if (!changes.length) return { ok: false, error: 'stale' };
+    return { ok: true, changes };
+  }
+  // Umbenennen (10q): Kommentar „// @name …“ über der Anweisung (bzw. „/* @name … */“, wenn davor schon Code steht).
+  // Leerer Name entfernt den Kommentar. OpenSCAD selbst ignoriert ihn.
+  function setName(src, id, name) {
+    const t = buildTree(src);
+    const node = findNode(t, id);
+    if (!node || node.kind === 'else') return { ok: false, error: 'stale' };
+    name = String(name || '').replace(/[\r\n]+/g, ' ').replace(/\*\//g, '* /').trim().slice(0, 80);
+    const old = nameComment(src, node.from);
+    if (old) {
+      if (!name) return { ok: true, changes: [{ from: old.from, to: old.to, insert: '' }] };
+      const text = src.slice(old.from, old.to);
+      const at = text.indexOf(old.name, text.indexOf('@name') + 5);
+      return { ok: true, changes: [{ from: old.from + at, to: old.from + at + old.name.length, insert: name }] };
+    }
+    if (!name) return { ok: true, changes: [] };
+    const lineStart = src.lastIndexOf('\n', node.from - 1) + 1;
+    const before = src.slice(lineStart, node.from);
+    if (before.trim() === '') return { ok: true, changes: [{ from: lineStart, to: lineStart, insert: before + '// @name ' + name + '\n' }] };
+    return { ok: true, changes: [{ from: node.from, to: node.from, insert: '/* @name ' + name + ' */ ' }] };
+  }
+  // Hervorhebung eines Baumknotens (wie highlightCode für ein Objekt, aber auch für Gruppen): Weg dorthin + der ganze Knoten
+  function highlightNode(src, id) {
+    const t = buildTree(src);
+    const node = findNode(t, id);
+    if (!node) return null;
+    if (node.kind === 'object') return highlightCode(src, node.objIndex);
+    return highlightAst(src, t, node.head);
+  }
+  // ---------- Baum-Aktionen (10q.2, Phase 2): alles als Codeänderung {from, to, insert} auf dem alten Code ----------
+  // Ergebnis immer { ok, changes, … } bzw. { ok: false, error }. Einrückung und Formatierung der Umgebung werden übernommen,
+  // Ausdrücke werden nur verschoben, nie durch Zahlen ersetzt.
+  const SHAPES = {
+    cube: 'cube([10, 10, 10]);',
+    cylinder: 'cylinder(h = 10, r = 5);',
+    sphere: 'sphere(r = 5);',
+    text: 'linear_extrude(height = 2) text("Text", size = 8);',
+  };
+  function lineStartOf(src, pos) { return src.lastIndexOf('\n', pos - 1) + 1; }
+  function lineIndent(src, pos) { const ls = lineStartOf(src, pos); return /^[ \t]*/.exec(src.slice(ls))[0]; }
+  function indentUnit(src) {
+    const m = /\n([ \t]+)\S/.exec('\n' + src);
+    if (!m) return '  ';
+    if (m[1][0] === '\t') return '\t';
+    return m[1].length >= 2 && m[1].length <= 4 ? ' '.repeat(m[1].length) : '  ';
+  }
+  // Folgezeilen eines Textes von einer Einrückung auf eine andere umsetzen (erste Zeile setzt der Aufrufer)
+  function reindent(text, from, to) {
+    if (from === to) return text;
+    return text.split('\n').map((l, i) => (i === 0 ? l : l.startsWith(from) ? to + l.slice(from.length) : l.trim() ? to + l.replace(/^[ \t]*/, '') : l)).join('\n');
+  }
+  // Anweisung samt Name-Kommentar: Text, Einrückung und Bereich zum Entfernen
+  function segment(src, node) {
+    let start = node.from;
+    const nm = nameComment(src, node.from);
+    if (nm) start = nm.from;
+    const ls = lineStartOf(src, start);
+    const lineMode = src.slice(ls, start).trim() === '';
+    let le = src.indexOf('\n', node.to);
+    if (le < 0) le = src.length;
+    const rest = src.slice(node.to, le);
+    const whole = lineMode && /^\s*(\/\/.*)?$/.test(rest);
+    const tail = whole && rest.trim() ? ' ' + rest.trim() : '';
+    const text = src.slice(start, node.to) + tail;
+    const indent = lineIndent(src, node.from);
+    let removeFrom, removeTo;
+    if (whole) { removeFrom = ls; removeTo = le < src.length ? le + 1 : le; if (le >= src.length && ls > 0) removeFrom = ls - 1; }
+    else { removeFrom = start; removeTo = node.to; while (removeTo < src.length && (src[removeTo] === ' ' || src[removeTo] === '\t')) removeTo++; }
+    return { start, end: node.to, ls, le, whole, text, indent, removeFrom, removeTo };
+  }
+  // Steht die Anweisung in einem Block (bzw. oben in der Datei)? Sonst ist sie einziges Kind eines Aufrufs/if → beim Entfernen „{}“ lassen
+  const inBlock = (node) => !node.head.parent || node.head.parent.type === 'block' || node.head.parent.type === 'root';
+  function removal(src, node) {
+    const s = segment(src, node);
+    if (inBlock(node)) return { from: s.removeFrom, to: s.removeTo, insert: '' };
+    return { from: s.start, to: s.end, insert: '{}' };
+  }
+  const parentId = (id) => (id.includes('/') ? id.slice(0, id.lastIndexOf('/')) : null);
+  // Ist der Knoten das erste Kind (= Grundkörper) eines difference?
+  function isBaseOfDifference(t, id) {
+    const pid = parentId(id);
+    const p = pid && findNode(t, pid);
+    return !!(p && p.kind === 'bool' && p.name === 'difference' && id.endsWith('/0'));
+  }
+  // Text neben einer Anweisung einfügen (vor/nach). Steht sie nicht in einem Block, wird ein Block darum gebaut.
+  function insertNear(src, node, text, where) {
+    const s = segment(src, node);
+    const u = indentUnit(src);
+    if (!inBlock(node)) {
+      const ind = lineIndent(src, node.from);
+      const a = reindent(s.text, s.indent, ind + u);
+      const b = text;
+      const inner = where === 'before' ? [b, a] : [a, b];
+      return [{ from: s.start, to: s.end, insert: '{\n' + ind + u + inner[0] + '\n' + ind + u + inner[1] + '\n' + ind + '}' }];
+    }
+    if (s.whole) {
+      const t = reindent(text, '', s.indent);
+      if (where === 'before') return [{ from: s.ls, to: s.ls, insert: s.indent + t + '\n' }];
+      return [{ from: s.le, to: s.le, insert: '\n' + s.indent + t }];
+    }
+    const flat = text.replace(/\n[ \t]*/g, ' ');
+    if (where === 'before') return [{ from: s.start, to: s.start, insert: flat + ' ' }];
+    return [{ from: s.end, to: s.end, insert: ' ' + flat }];
+  }
+  // Text als letztes Kind in einen Gruppenknoten (bool/for/transform/call/block/if-then) einfügen
+  function insertInto(src, g, text) {
+    const u = indentUnit(src);
+    const n = g.ast;
+    const body = n.type === 'block' ? n : n.type === 'if' ? n.thenStmt : n.child;
+    const ind = lineIndent(src, g.from);
+    if (body && body.type === 'block') {
+      const kids = stmtKids(body);
+      if (kids.length) {
+        const last = { from: kids[kids.length - 1].from, to: kids[kids.length - 1].to, head: kids[kids.length - 1] };
+        return insertNear(src, last, text, 'after');
+      }
+      const close = body.to - 1;
+      const bi = lineIndent(src, body.from);
+      return [{ from: close, to: close, insert: '\n' + bi + u + reindent(text, '', bi + u) + '\n' + bi }];
+    }
+    if (body) {
+      const bt = src.slice(body.from, body.to);
+      return [{ from: body.from, to: body.to, insert: '{\n' + ind + u + reindent(bt, lineIndent(src, body.from), ind + u) + '\n' + ind + u + reindent(text, '', ind + u) + '\n' + ind + '}' }];
+    }
+    // Aufruf ohne Kind: „union();“ → „union() { … }“
+    return [{ from: n.close + 1, to: n.to, insert: ' {\n' + ind + u + reindent(text, '', ind + u) + '\n' + ind + '}' }];
+  }
+  const isGroupLike = (n) => ['bool', 'for', 'transform', 'call', 'block', 'if'].includes(n.kind);
+  function appendEnd(src, text) {
+    const pre = src.length && !src.endsWith('\n') ? '\n' : '';
+    return [{ from: src.length, to: src.length, insert: pre + text + '\n' }];
+  }
+
+  // Grundform hinzufügen: am Ende der gewählten Gruppe, sonst hinter dem gewählten Objekt in dessen Gruppe, sonst am Dateiende
+  function addShape(src, id, shape) {
+    const text = SHAPES[shape];
+    if (!text) return { ok: false, error: 'shape' };
+    const t = buildTree(src);
+    let node = id != null ? findNode(t, id) : null;
+    if (node && node.kind === 'else') node = findNode(t, parentId(node.id));
+    if (!node) return { ok: true, changes: appendEnd(src, text), text };
+    if (isGroupLike(node)) return { ok: true, changes: insertInto(src, node, text), text };
+    const pid = parentId(node.id);
+    const parent = pid && findNode(t, pid);
+    if (parent && parent.kind !== 'else' && isGroupLike(parent)) return { ok: true, changes: insertInto(src, parent, text), text };
+    if (parent && parent.kind === 'else') return { ok: true, changes: insertNear(src, node, text, 'after'), text };
+    return { ok: true, changes: appendEnd(src, text), text };
+  }
+  function deleteNode(src, id) {
+    const t = buildTree(src);
+    const node = findNode(t, id);
+    if (!node || node.kind === 'else') return { ok: false, error: 'stale' };
+    return { ok: true, changes: [removal(src, node)], baseChanged: isBaseOfDifference(t, id) };
+  }
+  // Duplizieren: Kopie direkt dahinter, um 10 mm in X versetzt, Name „… (Kopie)“
+  function duplicateNode(src, id, offset) {
+    const t = buildTree(src);
+    const node = findNode(t, id);
+    if (!node || node.kind === 'else') return { ok: false, error: 'stale' };
+    const s = segment(src, node);
+    const kw = node.head.kwFrom != null ? node.head.kwFrom : node.from;
+    const off = offset == null ? 10 : offset;
+    let text = src.slice(s.start, kw) + 'translate([' + fmtNum(off) + ', 0, 0]) ' + src.slice(kw, node.to);
+    text = text.replace(/^([ \t]*\/\/[ \t]*@name[ \t]+)(.*?)([ \t]*)$/m, (m, a, b, c) => a + b + ' (Kopie)' + c).replace(/^(\/\*[ \t]*@name[ \t]+)(.*?)([ \t]*\*\/)/, (m, a, b, c) => a + b + ' (Kopie)' + c);
+    return { ok: true, changes: insertNear(src, node, reindent(text, s.indent, ''), 'after') };
+  }
+  // Zwei Körper boolesch verbinden: Ziel A bleibt an seiner Stelle, B (gezogen) kommt dazu. op = difference | union | intersection.
+  // Ist A schon eine solche Gruppe, wird B als weiteres Kind angehängt.
+  function combineText(src, t, a, textB, op, extra) {
+    if (a.kind === 'bool' && a.name === op) return { ok: true, changes: insertInto(src, a, textB).concat(extra || []) };
+    const s = segment(src, a);
+    const u = indentUnit(src);
+    const ind = s.indent;
+    const at = reindent(s.text, ind, ind + u);
+    const bt = reindent(textB, '', ind + u);
+    if (!inBlock(a) || !s.whole) {
+      const flat = (x) => x.replace(/\n[ \t]*/g, ' ');
+      return { ok: true, changes: [{ from: s.start, to: s.end, insert: op + '() { ' + flat(s.text) + ' ' + flat(textB) + ' }' }].concat(extra || []) };
+    }
+    const to = s.le;
+    return { ok: true, changes: [{ from: s.start, to, insert: op + '() {\n' + ind + u + at + '\n' + ind + u + bt + '\n' + ind + '}' }].concat(extra || []) };
+  }
+  const related = (a, b) => a === b || b.startsWith(a + '/') || a.startsWith(b + '/');
+  function combineNodes(src, targetId, dragId, op) {
+    if (!['difference', 'union', 'intersection'].includes(op)) return { ok: false, error: 'op' };
+    if (related(targetId, dragId)) return { ok: false, error: 'nested' };
+    const t = buildTree(src);
+    const a = findNode(t, targetId), b = findNode(t, dragId);
+    if (!a || !b || a.kind === 'else' || b.kind === 'else') return { ok: false, error: 'stale' };
+    const sb = segment(src, b);
+    return combineText(src, t, a, reindent(sb.text, sb.indent, ''), op, [removal(src, b)]);
+  }
+  // Verschieben: vor/hinter einen Knoten oder als letztes Kind in eine Gruppe
+  function moveNode(src, dragId, targetId, where) {
+    if (related(targetId, dragId)) return { ok: false, error: 'nested' };
+    const t = buildTree(src);
+    const b = findNode(t, dragId), a = findNode(t, targetId);
+    if (!a || !b || b.kind === 'else' || (a.kind === 'else' && where !== 'into')) return { ok: false, error: 'stale' };
+    if (where === 'into' && !isGroupLike(a) && a.kind !== 'else') return { ok: false, error: 'notGroup' };
+    const sb = segment(src, b);
+    const text = reindent(sb.text, sb.indent, '');
+    const ins = where === 'into' ? (a.kind === 'else' ? insertIntoElse(src, a, text) : insertInto(src, a, text)) : insertNear(src, a, text, where);
+    const baseChanged = isBaseOfDifference(t, dragId) || (where === 'before' && isBaseOfDifference(t, targetId)) ||
+      (where === 'into' && a.kind === 'bool' && a.name === 'difference' && !a.children.length);
+    return { ok: true, changes: ins.concat([removal(src, b)]), baseChanged };
+  }
+  function insertIntoElse(src, e, text) {
+    const kids = e.children;
+    if (kids.length) return insertNear(src, kids[kids.length - 1], text, 'after');
+    return [{ from: e.to, to: e.to, insert: ' ' + text }];
+  }
+  // Bohrung: Zylinder (Durchmesser d, Tiefe) von oben in den Körper; x/y/zTop aus der Hülle des Körpers (rechnet die Oberfläche).
+  // Liegt der Körper schon als Grundkörper in einem difference (oder ist selbst eins), kommt die Bohrung dort hinein.
+  function addHole(src, id, o) {
+    const t = buildTree(src);
+    const a = findNode(t, id);
+    if (!a || a.kind === 'else') return { ok: false, error: 'stale' };
+    const d = Number(o.d), depth = Number(o.depth);
+    if (!(d > 0) || !(depth > 0)) return { ok: false, error: 'nan' };
+    const text = '// @name Bohrung ⌀' + fmtNum(d) + '\ntranslate([' + fmtNum(o.x || 0) + ', ' + fmtNum(o.y || 0) + ', ' + fmtNum((o.zTop || 0) - depth) + ']) cylinder(h = ' + fmtNum(depth + 1) + ', d = ' + fmtNum(d) + ');';
+    if (isBaseOfDifference(t, id)) return { ok: true, changes: insertInto(src, findNode(t, parentId(id)), text) };
+    return combineText(src, t, a, text, 'difference', []);
+  }
+  // Muster: Anweisung in for (…) translate/rotate einwickeln. type = linear | circular
+  function freeVar(text) { for (const v of ['i', 'j', 'k', 'm', 'n_i']) if (!new RegExp('\\b' + v.replace('$', '\\$') + '\\b').test(text)) return v; return 'i_m'; }
+  function makePattern(src, id, o) {
+    const t = buildTree(src);
+    const a = findNode(t, id);
+    if (!a || a.kind === 'else') return { ok: false, error: 'stale' };
+    const n = Math.round(Number(o.n));
+    if (!(n >= 2 && n <= 500)) return { ok: false, error: 'range' };
+    const v = freeVar(src.slice(a.from, a.to));
+    let pre;
+    if (o.type === 'circular') pre = 'for (' + v + ' = [0 : ' + (n - 1) + ']) rotate([0, 0, ' + v + ' * 360 / ' + n + ']) ';
+    else {
+      const dist = Number(o.dist);
+      if (!Number.isFinite(dist)) return { ok: false, error: 'nan' };
+      pre = 'for (' + v + ' = [0 : ' + (n - 1) + ']) translate([' + v + ' * ' + fmtNum(dist) + ', 0, 0]) ';
+    }
+    return { ok: true, changes: [{ from: a.from, to: a.from, insert: pre }] };
+  }
+  // Muster-Knoten erkennen (wie von makePattern erzeugt) → Felder n und Abstand bzw. nur n
+  function patternInfo(src, id) {
+    const t = buildTree(src);
+    const a = findNode(t, id);
+    if (!a || a.kind !== 'for' || a.name !== 'for') return null;
+    const f = a.ast;
+    if (!f.args || f.args.length !== 1 || !f.args[0].name) return null;
+    const v = f.args[0].name;
+    const r = /^\[\s*0\s*:\s*(\d+)\s*\]$/.exec(f.args[0].text);
+    if (!r) return null;
+    const kFrom = f.args[0].from + f.args[0].text.indexOf(r[1], 1);
+    const kid = stmtKids(f)[0];
+    if (!kid || kid.type !== 'call' || !kid.args || !kid.args[0]) return null;
+    const at = kid.args[0];
+    const esc = v.replace(/\$/g, '\\$');
+    const lin = new RegExp('^\\[\\s*' + esc + '\\s*\\*\\s*(-?[0-9.]+)\\s*,\\s*0\\s*,\\s*0\\s*\\]$').exec(at.text);
+    const cir = new RegExp('^\\[\\s*0\\s*,\\s*0\\s*,\\s*' + esc + '\\s*\\*\\s*360\\s*\\/\\s*(\\d+)\\s*\\]$').exec(at.text);
+    const base = { n: Number(r[1]) + 1, k: { from: kFrom, to: kFrom + r[1].length } };
+    if (kid.name === 'translate' && lin) { const p = at.from + at.text.lastIndexOf(lin[1], at.text.indexOf(',')); return Object.assign(base, { type: 'linear', dist: Number(lin[1]), d: { from: p, to: p + lin[1].length } }); }
+    if (kid.name === 'rotate' && cir) { const p = at.from + at.text.lastIndexOf(cir[1]); return Object.assign(base, { type: 'circular', c: { from: p, to: p + cir[1].length } }); }
+    return null;
+  }
+  function setPattern(src, id, key, value) {
+    const p = patternInfo(src, id);
+    if (!p) return { ok: false, error: 'stale' };
+    const num = Number(String(value).trim().replace(',', '.'));
+    if (!Number.isFinite(num)) return { ok: false, error: 'nan' };
+    if (key === 'n') {
+      const n = Math.round(num);
+      if (n < 1 || n > 500) return { ok: false, error: 'range', min: 1, max: 500 };
+      const ch = [{ from: p.k.from, to: p.k.to, insert: String(n - 1) }];
+      if (p.type === 'circular') ch.push({ from: p.c.from, to: p.c.to, insert: String(n) });
+      return { ok: true, changes: ch, value: n };
+    }
+    if (key === 'dist' && p.type === 'linear') return { ok: true, changes: [{ from: p.d.from, to: p.d.to, insert: fmtNum(num) }], value: num };
+    return { ok: false, error: 'stale' };
+  }
+  // Gruppe auflösen: Kinder an die Stelle der Gruppe heben (nur union/group/Block; Transformationen der Kette wandern mit)
+  function dissolveNode(src, id) {
+    const t = buildTree(src);
+    const a = findNode(t, id);
+    if (!a) return { ok: false, error: 'stale' };
+    if (!((a.kind === 'bool' && (a.name === 'union' || a.name === 'group')) || a.kind === 'block')) return { ok: false, error: 'notUnion' };
+    const s = segment(src, a);
+    const pre = a.stmts.filter((x) => x !== a.ast && x.type === 'call').map((x) => src.slice(x.nameFrom, x.close + 1) + ' ').join('');
+    const kids = a.children.map((c) => { const sc = segment(src, c); return pre + reindent(sc.text, sc.indent, s.indent); });
+    if (!kids.length) return { ok: true, changes: [removal(src, a)] };
+    if (!inBlock(a) && kids.length > 1) return { ok: true, changes: [{ from: s.start, to: s.end, insert: '{ ' + kids.map((k) => k.replace(/\n[ \t]*/g, ' ')).join(' ') + ' }' }] };
+    if (!s.whole) return { ok: true, changes: [{ from: s.start, to: s.end, insert: kids.map((k) => k.replace(/\n[ \t]*/g, ' ')).join(' ') }] };
+    return { ok: true, changes: [{ from: s.start, to: s.le, insert: kids.join('\n' + s.indent) }] };
+  }
+  // Zum Modul machen: Anweisung als module name() { … } ans Dateiende, an der alten Stelle der Aufruf
+  function toModule(src, id, name) {
+    const t = buildTree(src);
+    const a = findNode(t, id);
+    if (!a || a.kind === 'else') return { ok: false, error: 'stale' };
+    name = String(name || '').trim().replace(/[^A-Za-z0-9_]/g, '_').replace(/^(\d)/, '_$1');
+    if (!name) return { ok: false, error: 'name' };
+    const taken = new Set(t.modules.map((m) => m.name).concat(Array.from(PRIMITIVES), Array.from(BOOLEAN), Array.from(TRANSFORM)));
+    if (taken.has(name)) return { ok: false, error: 'taken' };
+    const u = indentUnit(src);
+    const kw = a.head.kwFrom != null ? a.head.kwFrom : a.from;
+    const mod = src.slice(a.from, kw);
+    const body = reindent(src.slice(kw, a.to), lineIndent(src, a.from), u);
+    const def = '\nmodule ' + name + '() {\n' + u + body + '\n}\n';
+    const pre = src.endsWith('\n') ? '' : '\n';
+    return { ok: true, changes: [{ from: a.from, to: a.to, insert: mod + name + '();' }, { from: src.length, to: src.length, insert: pre + def }], name };
+  }
+
+  const api = { addShape, deleteNode, duplicateNode, combineNodes, moveNode, addHole, makePattern, patternInfo, setPattern, dissolveNode, toModule, segment, SHAPES,
+    buildTree, findNode, nodeAt, eachNode, treeSignature, setModifier, setName, highlightNode, nameComment, setLabels, tokenize, parse, analyze, getArg, insertArg, usageCount, highlightCode, inspect, setField, applyChanges, signature, fmtNum, PRIMITIVES };
   g.SCADObjects = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

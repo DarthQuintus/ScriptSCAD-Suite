@@ -8,7 +8,7 @@
 //  - Kein setTimeout in Scriptable → Timer.
 //  - WASM als base64 in 256-KB-Stücken übertragen, in der Seite einmal kompilieren.
 
-const VERSION = '10p.3'; // bei jeder Lieferung erhöhen – steht im Protokoll und in der Kopfzeile
+const VERSION = '10q.2'; // bei jeder Lieferung erhöhen – steht im Protokoll und in der Kopfzeile
 const CHUNK = 262144;
 const LOG_MAX_LINES = 600;
 const APP_FILES = ['index.html', 'style.css', 'app.js', 'vctl.js', 'ui-common.js', 'about.js', 'settings-ui.js', 'update.js', 'export.js', 'update-quelle.json', 'i18n.js', 'params.js', 'objects.js', 'projekte.js', 'beispiel.scad', 'beispiel-en.scad', 'lib/viewer.js', 'lib/editor.js', 'lib/scad-hints.js', 'lib/openscad.js', 'lib/openscad.wasm', 'bibliothek/scriptscad.scad',
@@ -138,7 +138,7 @@ function checkExportPath(path) {
   return p;
 }
 // Einstellungen mit Vorgaben; nur bekannte Werte werden übernommen (Grenzen geprüft)
-const SETTINGS_DEFAULTS = { openLast: false, fontSize: 15, historyMax: 20, aiAgent: 'apple-cloud', viewMode: 'both', splitWide: 42, splitTall: 50, theme: 'system' };
+const SETTINGS_DEFAULTS = { openLast: false, fontSize: 15, historyMax: 20, aiAgent: 'apple-cloud', viewMode: 'both', splitWide: 42, splitTall: 50, theme: 'system', editStart: 'code' };
 function cleanSettings(s) {
   const n = (v, min, max, d) => (typeof v === 'number' && isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : d);
   return {
@@ -150,6 +150,7 @@ function cleanSettings(s) {
     splitWide: n(s.splitWide, 10, 90, SETTINGS_DEFAULTS.splitWide),
     splitTall: n(s.splitTall, 10, 90, SETTINGS_DEFAULTS.splitTall),
     theme: ['system', 'dark', 'light'].indexOf(s.theme) >= 0 ? s.theme : SETTINGS_DEFAULTS.theme,
+    editStart: s.editStart === 'tree' ? 'tree' : 'code', // 10q: Reiter beim Öffnen eines Projekts
     lang: s.lang === 'de' || s.lang === 'en' ? s.lang : undefined, // nur, wenn der Nutzer gewählt hat (sonst Systemsprache)
   };
 }
