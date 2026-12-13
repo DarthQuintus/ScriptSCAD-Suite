@@ -5,7 +5,7 @@
 //  - Dateien liest/schreibt nur Scriptable. Die Seite rendert mit OpenSCAD (WASM) und zeigt das Modell.
 (function () {
   'use strict';
-  const APP_VERSION = '10q.2'; // muss zu VERSION in main.js passen
+  const APP_VERSION = '10s.1'; // muss zu VERSION in main.js passen
   const SAVE_DELAY_MS = 2000; // automatisch speichern, so lange nach der letzten Änderung
   const SLOW_RENDER_MS = 500; // länger → Regler rendern nur noch beim Loslassen
   const FAST_RENDER_MS = 250; // wieder so schnell → wieder live
@@ -66,6 +66,8 @@
   // ---------- Symbole (Linien-Symbole, Farbe = Textfarbe) ----------
   const { svg, iconButton, contentRect, safeTop } = UICommon; // 10b: gemeinsam mit dem Slicer (ui-common.js)
   const ICON = {
+    more: svg('<circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/>'), // 10s: Mehr-Menü
+    back: svg('<path d="M14.5 5.5 8 12l6.5 6.5"/>'), // 10s: Zurück (statt Zeichen ‹)
     undo: svg('<path d="M9 4 4 9l5 5M4 9h11a5 5 0 0 1 0 10h-3"/>'),
     redo: svg('<path d="m15 4 5 5-5 5M20 9H9a5 5 0 0 0 0 10h3"/>'),
     history: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
@@ -137,6 +139,16 @@
   // Nur im Hochformat (Wunsch Nutzer); im Querformat bleibt der Titel in der Kopfzeile. --safeTop = Ersatzwert für Container-Tests.
   let navMode = null;
   let navLogged = '';
+  let more = null; // 10s: Mehr-Menü (UICommon.moreMenu)
+  // 10s: Nach einem Fehler beim Rendern bleibt das letzte Modell stehen – abgeblendet, damit es nicht als aktuell gilt.
+  // markStale(true) → Zusatz für die Meldung (nur wenn überhaupt ein Modell zu sehen ist); markStale(false, cleared) nach Erfolg bzw. leerer Ansicht.
+  let modelShown = false;
+  function markStale(on, cleared) {
+    if (cleared) modelShown = false; else if (!on) modelShown = true;
+    const stale = on && modelShown;
+    $('view').classList.toggle('stale', stale);
+    return stale ? T.staleView : '';
+  }
   function updateNavMode() {
     const top = safeTop();
     const portrait = window.innerHeight > window.innerWidth;
@@ -189,7 +201,7 @@
     $('navApp').firstChild.textContent = T.brandMain;
     $('navApp').lastChild.textContent = T.brandSub;
     // Zurück: Pfeil + Text; auf dem iPhone im Hochformat blendet style.css den Text aus (nur ‹)
-    $('btnBack').innerHTML = '<span class="bkArrow" aria-hidden="true">‹</span><span class="bkText"></span>';
+    $('btnBack').innerHTML = '<span class="bkArrow" aria-hidden="true">' + ICON.back + '</span><span class="bkText"></span>';
     $('btnBack').lastChild.textContent = T.back.replace(/^‹\s*/, '');
     $('btnBack').title = T.back.replace(/^‹\s*/, '');
     $('btnBack').setAttribute('aria-label', $('btnBack').title);
@@ -199,7 +211,7 @@
     iconButton('btnSection', ICON.section, T.sectionTitle);
     iconButton('btnViewPhoto', ICON.toPhotos, T.aiToPhotos);
     iconButton('btnStl', ICON.stl, T.exportStlTitle, T.exportStl);
-    iconButton('btnSlicer', ICON.slicer, T.openSlicerTitle);
+    iconButton('btnSlicer', ICON.slicer, T.openSlicerTitle, T.openSlicer); // 10s: mit Text wie „STL“ (Text fällt auf schmalen Fenstern weg)
     iconButton('btnCopy', ICON.copy, T.copyCode);
     iconButton('btnPaste', ICON.paste, T.pasteCode);
     iconButton('btnUndo', ICON.undo, T.undo);
@@ -212,6 +224,8 @@
     $('tabParams').textContent = T.tabParams;
     $('tabAi').textContent = T.tabAi;
     iconButton('btnHistory', ICON.history, T.history);
+    iconButton('btnMore', ICON.more, T.more);
+    if (more) more.place(); // Beschriftung „Ansicht“ in der neuen Sprache
     iconButton('btnSettings', ICON.settings, T.settings, T.settings);
     $('panelClose').textContent = T.close;
     $('listTitle').textContent = T.projectsTitle;
@@ -692,7 +706,7 @@
       const t0 = performance.now();
       // 10n: leeres Projekt – nichts rendern, freundlicher Hinweis statt Fehlermeldung
       if (!code.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '').trim()) {
-        viewer.clearModel(); viewer.showHighlight(null);
+        viewer.clearModel(); viewer.showHighlight(null); markStale(false, true);
         lastStl = null; lastStlCode = null; lastMsgs = []; showConsole([]);
         lastRun = { code, preview: !!opts.preview, failed: false, warn: false, problems: [] };
         updateRepair();
@@ -718,12 +732,13 @@
       updateRepair();
       if (rc !== 0) {
         viewer.showHighlight(null);
-        status(errors.length ? T.renderErrors : T.renderFailed, true);
+        status((errors.length ? T.renderErrors : T.renderFailed) + markStale(true), true);
         send({ type: 'log', text: 'Rendern fehlgeschlagen (' + rc + '): ' + errors.map((m) => m.text).join(' | ') });
         return false;
       }
-      if (!stl) { viewer.showHighlight(null); status(errors.length ? T.renderErrors : T.renderEmpty, true); return false; }
+      if (!stl) { viewer.showHighlight(null); status((errors.length ? T.renderErrors : T.renderEmpty) + markStale(true), true); return false; }
       const info = viewer.showStl(stl, !!opts.param || !!opts.preview, triCols);
+      markStale(false);
       if (section) renderSectionBar(); // 10g: Lage in mm zum neuen Modell anzeigen
       lastStl = stl;
       lastStlCode = code;
@@ -752,6 +767,7 @@
   }
   // Knopf „Von KI reparieren lassen“ (Meldungsliste) und „Fehler an KI zurückgeben“ (KI-Vorschau)
   function updateRepair() {
+    if (mac) mac.rendered(lastRun); // Mac: Vorschlag mit Fehlern automatisch reparieren
     const can = !!(lastRun && (lastRun.failed || lastRun.warn) && current); // Fehler oder Warnungen → KI kann reparieren
     $('btnRepair').classList.toggle('hidden', !can);
     $('btnRepair').disabled = aiBusy;
@@ -810,6 +826,7 @@
     if (pane === 'code') editor.remeasure();
     else editor.blur();
     if (pane === 'params') { refreshParams(true); syncFromCursor(); }
+    if (mac && pane === 'ai') mac.shown();
   }
 
   // Änderungen aus einem Regler in den Editor übernehmen (rückgängig machbar, Ziehen = ein Schritt)
@@ -1809,9 +1826,11 @@
   let aiPreview = null; // { code, reqId, text } solange ein Vorschlag angezeigt wird
   let aiHistory = [];
   let aiWish = ''; // Wunsch der laufenden Anfrage (bleibt bei Reparaturen erhalten)
+  let mac = null; // KI-Chat im Reiter „KI“ (nur in ScriptX auf dem Mac, mac-ki.js) – sonst null
   let aiCancel = false; // Nutzer bricht das Warten auf die Antwortdatei ab
 
   function buildAiPane() {
+    if (mac) { mac.build(); return; }
     const pane = $('aiPane');
     pane.textContent = '';
     // Agent: Auswahl über Symbole; die (unsichtbare) Liste bleibt die eigentliche Auswahl (Tastatur, VoiceOver, Tests)
@@ -1978,6 +1997,7 @@
     const wish = run.preview && aiPreview ? aiPreview.wish || '' : '';
     if (aiPreview) endPreview(false, true);
     showPane('ai');
+    if (mac) { mac.repair(run, wish); return; }
     aiWish = wish;
     if (copyMode()) { aiCopyNow({ mode: 'repair', id: current.id, prompt: wish, code: run.code, errors: run.problems }); return; }
     startAiWait();
@@ -2024,7 +2044,7 @@
       status(msg.split('\n')[0], true);
       return;
     }
-    aiPreview = { code: r.code, reqId: r.reqId, text: r.text || '', wish: aiWish };
+    aiPreview = { code: r.code, reqId: r.reqId, text: r.text || '', wish: aiWish, mac: !!r.mac };
     needView();
     // „Vorher“ für den Vergleich: zuletzt erfolgreich gerendertes Modell des aktuellen Codes
     const before = lastStl && lastStlCode === editor.getCode() ? lastStl : null;
@@ -2087,6 +2107,7 @@
     viewer.setCompare(null);
     $('view').classList.remove('comparing');
     $('aiState').textContent = '';
+    if (mac && !silent) mac.decided(accepted);
     send({ type: 'aiDecision', id: current.id, reqId: p.reqId, accepted });
     if (accepted) {
       saveNow(true);
@@ -2114,7 +2135,7 @@
     for (const h of aiHistory.slice().reverse().slice(0, 30)) {
       const li = el('li', 'aiItem');
       const top = el('div', 'aiItemTop');
-      const agent = (T.agents.find((a) => a.id === h.agent) || {}).label || h.agent;
+      const agent = (T.agents.find((a) => a.id === h.agent) || {}).label || T.macAgents[h.agent] || h.agentName || h.agent;
       let date = h.time;
       try { date = new Date(h.time).toLocaleString(T.dateLocale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { /* egal */ }
       top.append(el('span', 'aiItemDate', date + ' · ' + agent), el('span', 'aiChip ' + h.result, T.aiResult[h.result] || h.result));
@@ -2123,6 +2144,26 @@
       if (h.mode !== 'repair') li.addEventListener('click', () => { $('aiPrompt').value = h.prompt; autoGrow($('aiPrompt')); $('aiPrompt').focus(); });
       ul.appendChild(li);
     }
+  }
+
+  // ---------- KI in ScriptX (Mac): Chat aus mac-ki.js; main.js ruft macInit nur dort auf ----------
+  function macInit(list) {
+    mac = window.ScriptSCADMacAI.create({
+      $, el, fmt, safe, send, toast, status, ICON,
+      T: () => T, current: () => current, code: () => editor.getCode(), settings: () => settings, saveSettings,
+      preview: () => aiPreview, endPreview, showPreview: aiResult, setWish: (w) => { aiWish = w; },
+      composeView: () => composeView(false), startSketch, renderAttachments, renderHistory: renderAiHistory, autoGrow, saveNow,
+      attachments: () => ({ sketch: aiSketch, files: aiFiles.map((f) => f.file) }),
+      clearAttachments: () => {
+        aiSketch = null;
+        for (const f of aiFiles) send({ type: 'aiRemoveFile', file: f.file });
+        aiFiles = [];
+        renderAttachments();
+      },
+      setBusy: (on, text) => { aiBusy = on; $('btnRepair').disabled = on; if (on) status(text); progress(on ? 0.5 : 1); },
+    });
+    mac.setProviders(list);
+    mac.build();
   }
 
   // ---------- Bilder für die KI: Skizze auf der 3D-Ansicht, Foto aus der Galerie ----------
@@ -2727,6 +2768,8 @@
       } catch (e) { logError('pasteCode', e); }
     },
     aiCopied: (json) => { try { aiCopied(JSON.parse(json)); } catch (e) { logError('aiCopied', e); } },
+    macInit: (json) => { try { macInit(JSON.parse(json)); } catch (e) { logError('macInit', e); } },
+    mac: (name, json) => { try { if (mac) mac.calls[name](JSON.parse(json)); } catch (e) { logError('mac ' + name, e); } },
     aiResult: (json) => { try { aiResult(JSON.parse(json)); } catch (e) { logError('aiResult', e); } },
     setAiHistory: (json) => {
       try {
@@ -2875,6 +2918,10 @@
     shownTheme = null;
     applyTheme();
     initSketchCanvas();
+    // 10s: seltene Werkzeuge ins Mehr-Menü (mit Namen statt nur Symbol); auf dem iPhone zusätzlich die Ansicht-Umschaltung
+    more = UICommon.moreMenu({ button: $('btnMore'), onPlace: () => updateToolFade(), items: [
+      { id: 'btnCopy' }, { id: 'btnPaste' }, { id: 'btnPart' }, { id: 'btnSection' }, { id: 'btnViewPhoto' },
+      { id: 'viewModes', narrow: true, caption: () => T.viewLabel }] });
     initToolScroll();
     window.addEventListener('resize', updateNavMode);
     window.addEventListener('orientationchange', () => setTimeout(updateNavMode, 300));

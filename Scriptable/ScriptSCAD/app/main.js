@@ -8,7 +8,7 @@
 //  - Kein setTimeout in Scriptable → Timer.
 //  - WASM als base64 in 256-KB-Stücken übertragen, in der Seite einmal kompilieren.
 
-const VERSION = '10q.2'; // bei jeder Lieferung erhöhen – steht im Protokoll und in der Kopfzeile
+const VERSION = '10s.1'; // bei jeder Lieferung erhöhen – steht im Protokoll und in der Kopfzeile
 const CHUNK = 262144;
 const LOG_MAX_LINES = 600;
 const APP_FILES = ['index.html', 'style.css', 'app.js', 'vctl.js', 'ui-common.js', 'about.js', 'settings-ui.js', 'update.js', 'export.js', 'update-quelle.json', 'i18n.js', 'params.js', 'objects.js', 'projekte.js', 'beispiel.scad', 'beispiel-en.scad', 'lib/viewer.js', 'lib/editor.js', 'lib/scad-hints.js', 'lib/openscad.js', 'lib/openscad.wasm', 'bibliothek/scriptscad.scad',
@@ -151,6 +151,7 @@ function cleanSettings(s) {
     splitTall: n(s.splitTall, 10, 90, SETTINGS_DEFAULTS.splitTall),
     theme: ['system', 'dark', 'light'].indexOf(s.theme) >= 0 ? s.theme : SETTINGS_DEFAULTS.theme,
     editStart: s.editStart === 'tree' ? 'tree' : 'code', // 10q: Reiter beim Öffnen eines Projekts
+    aiAgentMac: typeof s.aiAgentMac === 'string' && /^[a-z-]{1,20}$/.test(s.aiAgentMac) ? s.aiAgentMac : undefined, // KI auf dem Mac (ScriptX), getrennt vom iPad
     lang: s.lang === 'de' || s.lang === 'en' ? s.lang : undefined, // nur, wenn der Nutzer gewählt hat (sonst Systemsprache)
   };
 }
@@ -740,6 +741,142 @@ async function aiFinish(wv, id, reqId, agent, answer, error, keepPending) {
   await run(wv, 'App.setAiHistory(' + js(js({ id, list })) + ')', false, 10000, 'KI-Verlauf');
 }
 
+// ---------- KI in ScriptX (Mac) ----------
+// ScriptX (Scriptable-kompatible Laufzeit auf dem Mac) hat die Klasse AI: Anfragen über das Abo, ohne Kurzbefehl. Die Oberfläche
+// dafür (Chat im Reiter „KI“) steht in mac-ki.js und wird nur dort geladen. ai/request.json bleibt unberührt – sonst würde das
+// iPad die Antwort als „nicht abgeholt“ anbieten. Die Anfrage läuft neben der Abfrageschleife (Speichern und Stopp gehen weiter).
+const MAC_AI = typeof ScriptX !== 'undefined' && typeof AI !== 'undefined' && ScriptX.supports('ai');
+let macChat = null; // laufendes Gespräch { id, provider, ai }
+let macProviders = []; // Anbieter laut ScriptX (für Namen im Verlauf)
+let macRun = null; // laufende Anfrage { ask, id, text, stopped, ai }
+async function macInit(wv) {
+  const f = fm.joinPath(appDir, 'mac-ki.js');
+  const fa = fm.joinPath(appDir, 'ki-anbieter.js');
+  if (!MAC_AI || !fm.fileExists(f) || !fm.fileExists(fa)) return;
+  await run(wv, await readText(fa), false, 10000, 'KI-Anbieter');
+  await run(wv, await readText(f), false, 10000, 'KI-Chat');
+  await run(wv, 'App.macInit(' + js(js(null)) + ')', false, 5000, 'KI-Chat'); // null = Anbieter werden noch geprüft
+  step('KI-Chat für ScriptX ' + ScriptX.version);
+  // Zustand der Anbieter dauert (startet deren Programm) → nachreichen, ohne den Start aufzuhalten
+  AI.providers().then((list) => {
+    macProviders = list;
+    step('KI-Anbieter: ' + list.map((p) => p.id + (p.preferred ? ' (gewählt)' : '') + (p.available ? ' bereit' : ' – ' + p.reason)).join(', '));
+    return macCall(wv, 'providers', list);
+  }).catch((e) => {
+    step('KI-Anbieter nicht abfragbar: ' + e);
+    return macCall(wv, 'providers', []); // Auswahl nicht ewig „wird geprüft“; „Wie in ScriptX“ geht trotzdem
+  }).catch((e) => step('KI-Anbieter nicht übergeben: ' + e));
+}
+// Name für den Verlauf, z. B. „ChatGPT (Mac)“
+function macAgentName(id) {
+  const p = macProviders.find((x) => (id === 'scriptx' ? x.preferred : x.id === id));
+  return (p ? p.name : id) + ' (Mac)';
+}
+function macCall(wv, name, data) { return run(wv, 'App.mac(' + js(name) + ',' + js(js(data)) + ')', false, 10000, 'KI ' + name); }
+// Regeln fürs ganze Gespräch: dieselben wie im Auftrag für den Kurzbefehl (T.aiPrompt), ohne „ausschließlich Code“.
+// Lokale KI (Ollama, kleine Modelle mit wenig Kontext): ohne die langen Bibliotheks-Regeln, damit der Code Platz hat.
+function macInstructions(local) {
+  const rules = T.aiPrompt.split('{image}')[0].split('\n').filter((l) => l.startsWith('- ') && !l.includes('```') &&
+    !(local && (l.includes('scriptscad.scad') || l.includes('BOSL2'))));
+  return T.macRules + '\n' + rules.join('\n');
+}
+function macPrompt(a, imageNote, files) {
+  const code = String(a.code || '').replace(/\s+$/, '');
+  const wish = String(a.prompt || '').trim();
+  if (a.mode === 'repair') return fmt(T.macRepair, { wish: wish ? fmt(T.aiRepairWish, { wish }) : '', errors: (a.errors || []).map(String).slice(0, 30).join('\n'), code });
+  return fmt(T.macAsk, { wish, image: imageNote, files: files ? fmt(T.uploadPromptHead, { list: files }) : '', code }) + partsPromptNote(a.id);
+}
+// Bilder der Anfrage als Data; andere Anhänge als Text. Die Uploads darf die Seite danach löschen.
+function macAttachments(a) {
+  const images = [];
+  let imageNote = '';
+  if (a.view) {
+    images.push(Data.fromBase64String(String(a.view)));
+    imageNote = a.sketch ? T.aiImageSketch : T.aiImageView;
+  }
+  const want = new Set((a.files || []).map(String));
+  const list = readUploads().filter((u) => want.has(u.file));
+  const usable = list.filter((u) => ['image', 'text', 'stl'].includes(u.kind));
+  const up = uploadsForPrompt(usable.map((u) => u.file), images.length, false);
+  for (const p of up.attach) images.push(Data.fromFile(fm.joinPath(root, p)));
+  return { images, imageNote, note: up.note, skipped: list.filter((u) => !usable.includes(u)).map((u) => u.name) };
+}
+// Test ohne KI: Antwort kommt in Stücken, lässt sich stoppen
+async function macTest(me, a) {
+  const answer = a.mode === 'repair' ? testRepair(String(a.code), a.errors || []) : testAnswer(String(a.code));
+  for (let i = 0; i < answer.length && !me.stopped; i += 40) { me.text = answer.slice(0, i + 40); await sleep(60); }
+  return answer;
+}
+async function macStream(wv, me) {
+  let sent = '';
+  while (macRun === me) {
+    await sleep(200);
+    if (macRun !== me || me.text === sent) continue;
+    sent = me.text;
+    try { await macCall(wv, 'delta', { ask: me.ask, text: sent }); } catch (e) { /* nächste Runde */ }
+  }
+}
+function macStop(ask) {
+  if (!macRun || (ask != null && macRun.ask !== ask)) return;
+  macRun.stopped = true;
+  if (macRun.ai) macRun.ai.cancel();
+}
+// Wird nicht abgewartet und schlägt nie fehl (Fehler gehen an den Chat)
+async function macAsk(wv, a) {
+  const me = { ask: a.ask, id: a.id, text: '', stopped: false, ai: null };
+  const reqId = 'r' + Date.now();
+  const res = { ask: a.ask, id: a.id, reqId, ok: false, base: String(a.code || '') };
+  let logged = false;
+  try {
+    const att = macAttachments(a); // sofort, bevor die Seite die Uploads löscht
+    res.skipped = att.skipped;
+    while (macRun) await sleep(100); // gestoppte Vorgängerin auslaufen lassen
+    macRun = me;
+    macStream(wv, me);
+    const repair = a.mode === 'repair';
+    const prompt = macPrompt(a, att.imageNote, att.note);
+    const hist = await readAiHistory(a.id);
+    hist.push(Object.assign({ id: reqId, time: new Date().toISOString(), agent: a.provider === 'test' ? 'test' : a.provider + '-mac',
+      agentName: a.provider === 'test' ? undefined : macAgentName(a.provider),
+      prompt: repair ? fmt(T.aiRepairHistory, { err: (a.errors || [])[0] || '' }) : String(a.prompt), result: 'sent', images: att.images.length }, repair ? { mode: 'repair' } : {}));
+    writeAiHistory(a.id, hist);
+    logged = true;
+    step('KI ' + reqId + ' an ' + a.provider + ' (' + a.mode + ', ' + prompt.length + ' Zeichen, ' + att.images.length + ' Bilder)');
+    let answer = '';
+    if (a.provider === 'test') answer = await macTest(me, a);
+    else if (!me.stopped) {
+      // „scriptx“ = in ScriptX gewählter Anbieter (new AI() ohne Angabe); Rückfragen bleiben bei dem, der geantwortet hat
+      if (!macChat || macChat.id !== a.id || macChat.provider !== a.provider) macChat = { id: a.id, provider: a.provider, ai: new AI(a.provider === 'scriptx' ? null : a.provider) };
+      const ai = macChat.ai;
+      ai.instructions = macInstructions(!!a.local);
+      ai.onText = (part, all) => { me.text = all; };
+      me.ai = ai;
+      answer = await ai.ask(prompt, att.images);
+      res.limits = ai.limits;
+      res.provider = ai.provider;
+    }
+    if (me.stopped) throw Object.assign(new Error('gestoppt'), { code: 'cancelled' });
+    if (!answer.trim()) throw new Error(T.macEmpty);
+    const ex = answer.includes('```') ? extractCode(answer) : null; // ohne Codeblock = Antwort oder Rückfrage im Chat
+    Object.assign(res, { ok: true, code: ex ? ex.code : null, text: ex ? ex.text : answer.trim() });
+  } catch (e) {
+    res.cancelled = me.stopped || !!(e && e.code === 'cancelled');
+    res.error = String((e && e.message) || e);
+    res.errCode = e && e.code ? String(e.code) : null;
+  }
+  if (macRun === me) macRun = null;
+  step('KI ' + reqId + ': ' + (res.ok ? (res.code ? 'Code mit ' + res.code.split('\n').length + ' Zeilen' : 'Antwort ohne Code') : res.cancelled ? 'gestoppt' : 'Fehler – ' + res.error));
+  try {
+    if (logged) {
+      const who = res.provider && a.provider !== 'test' ? { agent: res.provider + '-mac', agentName: macAgentName(res.provider) } : {};
+      const list = await updateAiHistory(a.id, reqId, { ...who, result: res.ok ? 'ok' : 'error', note: res.ok ? res.text.slice(0, 300) : res.cancelled ? T.macStopped : res.error.slice(0, 300) });
+      await run(wv, 'App.setAiHistory(' + js(js({ id: a.id, list })) + ')', false, 10000, 'KI-Verlauf');
+    }
+  } catch (e) { step('KI-Verlauf nicht gesichert: ' + e); }
+  // Erst jetzt: „Verwerfen“ ändert denselben Verlaufseintrag
+  try { await macCall(wv, 'result', res); } catch (e) { step('KI-Antwort nicht übergeben: ' + e); }
+}
+
 // Nicht abgeholte Antwort: iOS kann Scriptable im Hintergrund beenden, während die KI rechnet. Der Kurzbefehl schreibt
 // die Antwort zusätzlich nach ai/response.txt (aiSend löscht sie vor jeder Anfrage) → beim nächsten Öffnen anbieten.
 function pendingAnswer() {
@@ -1071,6 +1208,15 @@ async function handle(wv, a) {
         await run(wv, 'App.aiResult(' + js(js({ ok: false, error: String(e.message || e) })) + ')', false, 10000, 'KI-Fehler');
       }
       return;
+    case 'macAsk':
+      macAsk(wv, a); // nicht abwarten: läuft neben der Abfrageschleife
+      return;
+    case 'macStop':
+      macStop(a.ask);
+      return;
+    case 'macReset':
+      if (!macRun) macChat = null;
+      return;
     case 'needFonts':
       await sendFonts(wv);
       return;
@@ -1252,6 +1398,8 @@ async function main() {
   await run(wv, 'App.setScadLib(' + js(js(scadLib)) + ')', false, 10000, 'Bibliothek');
   step('Bibliothek: ' + Object.keys(scadLib).map((f) => f + ' (' + scadLib[f].length + ' Zeichen)').join(', '));
 
+  await macInit(wv).catch((e) => step('KI-Chat nicht geladen: ' + e));
+
   let closed = false;
   const closedPromise = wv.present(true).then(() => {
     closed = true;
@@ -1329,6 +1477,7 @@ async function main() {
     }
   }
   await closedPromise;
+  macStop();
   step('Ansicht geschlossen');
 }
 

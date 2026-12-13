@@ -37,6 +37,7 @@ iCloud Drive/Scriptable/
    │  ├─ main.js, index.html, app.js, …      Studio
    │  ├─ slicer-main.js, slicer.html, …      Slicer
    │  ├─ ui-common.js, vctl.js, projekte.js, about.js, style.css   shared
+   │  ├─ ki-anbieter.js, mac-ki.js, slicer-ki.js   AI chat, only loaded in ScriptX (Mac)
    │  ├─ lib/       openscad.wasm/.js, editor.js (CodeMirror), viewer.js (three.js), scad-hints.js
    │  ├─ slicer/    curaengine.wasm/.js, viewer.js, drucker.json, standard.json, definitions/
    │  ├─ bibliothek/scriptscad.scad          built-in library (threads, nuts, chamfers …)
@@ -46,7 +47,7 @@ iCloud Drive/Scriptable/
    ├─ licenses/                 all license texts + README.txt
    │                            ── created on first start: ──
    ├─ projects/<name>/          model.scad, project.json, history/, export/, teile/ (imported parts)
-   ├─ slicer/                   slicer settings, own printers, profiles, plates, G-code of the test cube
+   ├─ slicer/                   slicer settings, own printers, profiles, plates, versions/, G-code of the test cube
    ├─ ai/                       exchange files with the shortcut
    ├─ papierkorb/               deleted projects (restorable)
    ├─ updates/                  downloaded update ZIPs
@@ -61,7 +62,8 @@ Before reading, every file is fetched with `downloadFileFromiCloud()`, because i
 ### Rendering
 The page writes `model.scad` (plus the library files that the model `include`s or `use`s, imported parts and fonts) into the Emscripten file system and runs OpenSCAD 2025.03.25 with the **Manifold** backend. Output is binary STL for the 3D view, or OFF when colors are needed (`color()` → per-face colors in the view and in 3MF export). The 3MF writer and the "one STL per body" split (union-find over shared vertices; cavities stay with the enclosing body) are in `app/export.js`.
 
-### Sliders and object editor
+### Tree, sliders and object editor
+`app/objects.js` (`buildTree`) turns the code into a nested feature tree with stable ids: parameters, booleans, transforms, primitives and module calls. Visibility uses the OpenSCAD modifiers (`*` `!` `#` `%`), names are stored as `// @name` comments. Tree actions (drag and drop to subtract/union/reorder, add shape, duplicate, delete, hole, linear/circular pattern, ungroup, to module) are code edits too, so the `.scad` file stays the single source of truth.
 `app/params.js` reads the variables at the top of the file, including OpenSCAD Customizer comments such as `// [20:150]` and `/* [Group] */`. Changing a slider rewrites only that number in the code and re-renders (throttled while dragging).
 `app/objects.js` parses the object tree (`translate`, `rotate`, `cube`, `cylinder`, module calls …) and edits position, rotation, size, chamfers and fillets directly in the code. Tapping the 3D view selects an object by a ray cast on per-object meshes.
 
@@ -81,6 +83,14 @@ Studio ◀── x-callback ── reads ai/response.txt → extracts the ```ope
   ```sh
   cherri "ScriptSCAD KI.cherri" --share=anyone --signing-server=https://hubsign.routinehub.services/sign
   ```
+
+### AI on the Mac (ScriptX)
+When the scripts run in [ScriptX](https://github.com/DarthQuintus/ScriptX) (`typeof ScriptX !== 'undefined' && ScriptX.supports('ai')`), they use its `AI` class instead of the shortcut:
+- `app/ki-anbieter.js` builds the provider list from `AI.providers()` (Claude via Claude Code, ChatGPT via Codex, Ollama, Apple Intelligence). The default "As in ScriptX" means `new AI()` without a provider. The choice is stored as `aiAgentMac` in `settings.json`, shared by Studio and Slicer and ignored on the iPad.
+- `app/mac-ki.js` (Studio) replaces the AI tab with a chat: streamed answers (`ai.onText`), stop (`ai.cancel()`), follow-up questions, images, and up to two automatic repairs when a suggestion does not render. Suggestions still go through the preview and only change the model when you accept them. `ai/request.json` is not used on the Mac, so the iPad never sees an "unanswered" request.
+- `app/slicer-ki.js` (Slicer) adds an AI tab. The page sends the current printer, material, plate and all settings with their ranges; the AI answers with a ```` ```scriptscad-slicer ```` JSON block (`values`, `material`, `machine`, `startGcode`, `endGcode`, `objects`, `arrange`, `slice`). Every value goes through `SlicerSettings.clean`; out-of-range values are rejected, not clamped. Changes are applied at once and can be undone as one step.
+- Local providers (Ollama, Apple) get shorter rules and a shorter slicer state, because their context is small.
+- The request runs next to the polling loop, so saving and the stop button keep working. Without ScriptX these files are not loaded and nothing changes.
 
 ### Updates
 `app/update-quelle.json` points to [`version.json`](../version.json) in this repository (`{ version, zip, notes }`). Studio and Slicer (shared code in `app/update.js`) only check when you tap the button, downloads the update ZIP only after you confirm, and never installs anything by itself.

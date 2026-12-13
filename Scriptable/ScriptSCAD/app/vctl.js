@@ -1,4 +1,4 @@
-// ScriptSCAD – Zahlen-Bedienelement „‹ Zahl ›“ (Schritt 9d, gemeinsam für Slicer und – ab 9d.2 – Studio). Global "ValueCtl".
+// ScriptSCAD – Zahlen-Bedienelement „− Zahl +“ (Zeichen seit 10s; vorher ‹ ›) (Schritt 9d, gemeinsam für Slicer und – ab 9d.2 – Studio). Global "ValueCtl".
 // ‹ / › = ein Schritt (gedrückt halten = wiederholen, wird schneller), Zahl antippen = eintippen,
 // Zahl seitlich ziehen = Werte ändern (nur mit drag: true; ganze Balkenbreite = ganzer Bereich, ohne Bereich 8 px je Schritt).
 // Senkrecht wischen über dem Balken scrollt die Seite (touch-action: pan-y). Slicer: drag: false (Wunsch Nutzer 2026-11-11, störte beim Scrollen).
@@ -16,8 +16,8 @@
     const format = o.format || ((v) => String(v));
     const safe = (where, fn) => function (e) { try { return fn.call(this, e); } catch (err) { if (o.onError) o.onError(where, err); else throw err; } };
     const wrap = mk('div', 'vctl');
-    const dec = mk('button', 'varr vdec', '‹');
-    const inc = mk('button', 'varr vinc', '›');
+    const dec = mk('button', 'varr vdec', '−');
+    const inc = mk('button', 'varr vinc', '+');
     dec.type = inc.type = 'button';
     dec.tabIndex = inc.tabIndex = -1; // Tastatur bedient den Balken selbst (←/→)
     dec.setAttribute('aria-label', '−'); inc.setAttribute('aria-label', '+');

@@ -6,7 +6,7 @@ window.SLICER_I18N = {
       updateNewerTitle: 'Version {v} verfügbar', updateNewerText: 'Installiert: {cur}\nNeu: {v}\n\n{notes}\n\nJetzt herunterladen? (Installiert wird nichts automatisch.)', updateDownload: 'Herunterladen',
       updateCurrent: 'Du hast die aktuelle Version ({v}).', updateNoSource: 'Die Update-Prüfung ist noch nicht eingerichtet. Sie kommt mit dem öffentlichen Installationspaket.', updateError: 'Update-Prüfung nicht möglich: {msg}', updateLoading: 'Update wird geladen …',
       updateLoadedTitle: 'Version {v} heruntergeladen', updateLoadedText: 'Gespeichert: ScriptSCAD/{rel}\n\nSo installierst du es:\n1. In der App Dateien die ZIP antippen (entpackt sie).\n2. Im Ordner ScriptSCAD den alten Ordner „app“ löschen und den neuen hineinbewegen.\n3. Scriptable ganz beenden und neu starten.',
-      saveToFiles: 'In Dateien sichern …', shortcutsTitle: 'Tastenkürzel (Hardware-Tastatur)', shortcuts: '⌘1 / ⌘2 / ⌘3 Drucker / Parameter / Objekte · ⌘↩ Slicen · ⌘Z / ⇧⌘Z Rückgängig / Wiederholen (außerhalb von Eingabefeldern)', undo: 'Rückgängig', redo: 'Wiederholen', arrange: 'Anordnen',
+      saveToFiles: 'In Dateien sichern …', shortcutsTitle: 'Tastenkürzel (Hardware-Tastatur)', shortcuts: '⌘1 / ⌘2 / ⌘3 / ⌘4 Drucker / Parameter / Objekte / KI (nur Mac) · ⌘↩ Slicen · ⌘Z / ⇧⌘Z Rückgängig / Wiederholen (außerhalb von Eingabefeldern)', undo: 'Rückgängig', redo: 'Wiederholen', arrange: 'Anordnen',
     objCount: 'Objekte auf der Druckplatte ({n})', objHint: 'Objekt in der Liste oder in der 3D-Ansicht antippen, um Lage, Drehung und Größe zu ändern.',
     tagTooHigh: 'zu hoch', tagOutside: 'außerhalb', objPosition: 'Lage (0 = Bettmitte)', objCenter: 'Mitte', objRotation: 'Drehung', objLayFlat: 'Auf Fläche legen',
     objRotReset: 'Drehung zurücksetzen', objSize: 'Größe', objUniform: 'Gleichmäßig skalieren', objScale: 'Skalierung', objScaleReset: 'Originalgröße',
@@ -39,6 +39,8 @@ window.SLICER_I18N = {
     o_buildplate: 'nur Druckbett', o_everywhere: 'überall', o_none: 'keine', o_skirt: 'Skirt', o_brim: 'Brim', o_raft: 'Raft',
     on: 'an', off: 'aus',
     group_recent: 'Zuletzt benutzt', group_own: 'Eigene', group_general: 'Allgemein (nach Firmware)', group_library: 'Bibliothek (OrcaSlicer + Cura)',
+    // 10r: weitere Druckeinstellungen
+    autoValue: 'auto', moreSettings: 'Weitere Einstellungen ({n})', moreChanged: '{n} geändert', sec_cooling: 'Kühlung', sec_bridge: 'Brücken', w_fan: 'Lüfter min. ist größer als Lüfter max. – es gilt der kleinere Wert.', l_flow: 'Fluss', l_flow0: 'Fluss 1. Schicht', l_shrink: 'Größenausgleich (Schrumpfung)', l_fanFirst: 'Lüfter 1. Schicht', l_fanFullLayer: 'Lüfter normal ab Schicht', l_minLayerTime: 'Mindestzeit je Schicht', l_fanMaxTime: 'Lüfter stärker unter (Schichtzeit)', l_minSpeed: 'Langsamstes Tempo beim Kühlen', l_liftHead: 'Kopf anheben und warten', l_outerLineWidth: 'Linienbreite Außenwand', l_infillLineWidth: 'Linienbreite Füllung', l_lineWidthFirst: 'Linienbreite 1. Schicht', l_elephantFoot: 'Elefantenfuß-Ausgleich', l_xyOffset: 'Maßkorrektur X/Y', l_holeOffset: 'Maßkorrektur Löcher', l_adaptive: 'Variable Schichthöhe', l_adaptiveVar: 'Höchste Abweichung', l_topPattern: 'Muster Decke/Boden', l_outerFirst: 'Außenwand zuerst', l_thinWalls: 'Dünne Wände drucken', l_extraWall: 'Zusatzwand in jeder 2. Schicht', l_skinOverlap: 'Überlappung Decke/Wand', l_overhangSlow: 'Überhänge langsamer', l_overhangAngle: 'Langsamer ab Winkel', l_overhangSpeed: 'Tempo an Überhängen', l_infillOverlap: 'Überlappung mit Wand', l_infillAngle: 'Winkel', l_infillWalls: 'Zusatzwände um Füllung', l_infillLayers: 'Füllung alle n Schichten', l_gradualSteps: 'Nach oben dichter (Stufen)', l_gradualHeight: 'Stufenhöhe', l_infillFirst: 'Füllung vor Wänden', l_infillConnect: 'Linien verbinden', l_minInfillArea: 'Massiv unter Fläche', l_speedInnerWall: 'Innenwände', l_speedTopBottom: 'Decke/Boden', l_speedSupport: 'Stützen', l_speedTravel0: 'Leerfahrt 1. Schicht', l_slowLayers: 'Langsame erste Schichten', l_accel: 'Beschleunigung vorgeben', l_accelPrint: 'Beschl. Drucken', l_accelOuter: 'Beschl. Außenwand', l_accelTravel: 'Beschl. Leerfahrt', l_accelFirst: 'Beschl. 1. Schicht', l_jerk: 'Ruck (Jerk) vorgeben', l_jerkPrint: 'Ruck Drucken', l_jerkTravel: 'Ruck Leerfahrt', l_primeSpeed: 'Vorschub nach Rückzug', l_retractMinTravel: 'Erst ab Leerfahrt von', l_hopCollide: 'Z-Sprung nur über Bauteil', l_zHopSpeed: 'Z-Sprung-Tempo', l_retractExtra: 'Zusätzlich nachschieben', l_retractLayer: 'Rückzug beim Schichtwechsel', l_retractOuter: 'Rückzug vor Außenwand', l_retractMax: 'Max. Rückzüge am Stück', l_combing: 'Leerfahrt im Bauteil halten', l_combingMax: 'Ohne Rückzug bis (0 = immer)', l_avoidParts: 'Gedrucktes umfahren', l_avoidDist: 'Abstand beim Umfahren', l_wipeDist: 'Düse abwischen', l_coasting: 'Ausrollen (Coasting)', l_coastVolume: 'Ausroll-Volumen', l_supportStructure: 'Bauart', l_supportDensity: 'Dichte', l_supportPattern: 'Muster', l_supportWalls: 'Wände der Stützen', l_supportZ: 'Abstand oben/unten', l_supportXY: 'Abstand seitlich', l_supportOffset: 'Verbreitern', l_supportRoof: 'Dichte Auflage (Interface)', l_supportRoofHeight: 'Dicke der Auflage', l_supportRoofDensity: 'Dichte der Auflage', l_supportBrim: 'Brim an Stützen', l_supportFan: 'Eigener Lüfter über Stützen', l_supportFanSpeed: 'Lüfter über Stützen', l_treeAngle: 'Ast-Winkel', l_treeDiameter: 'Ast-Durchmesser', l_treeDistance: 'Ast-Abstand', l_brimOutside: 'Brim nur außen', l_skirtLines: 'Skirt-Linien', l_skirtGap: 'Skirt-Abstand', l_skirtLength: 'Mindestlänge', l_raftMargin: 'Raft-Überstand', l_raftGap: 'Raft-Luftspalt', l_raftLayers: 'Raft-Deckschichten', l_bridge: 'Brücken extra einstellen', l_bridgeSpeed: 'Geschwindigkeit', l_bridgeFlow: 'Fluss', l_bridgeFan: 'Lüfter', l_seamCorner: 'Naht an Ecken', l_ironingSpeed: 'Bügel-Tempo', l_ironingTop: 'Nur oberste Schicht bügeln', l_fuzzy: 'Raue Oberfläche', l_fuzzyThickness: 'Rauheit', l_fuzzyDist: 'Punktabstand', l_draftShield: 'Windschutz-Wand', l_draftDist: 'Abstand Windschutz', l_conical: 'Überhänge druckbar machen (ändert Form)', l_conicalAngle: 'Größter Überhang', o_trihexagon: 'Tri-Hexagon', o_cubicsubdiv: 'Kubisch (innen dünner)', o_tetrahedral: 'Oktett', o_quarter_cubic: 'Viertelkubisch', o_cross: 'Kreuz', o_cross_3d: 'Kreuz 3D', o_all: 'immer', o_noskin: 'nicht in Decke', o_infill: 'nur Füllung', o_off: 'aus', o_normal: 'Normal', o_tree: 'Baum', o_z_seam_corner_none: 'egal', o_z_seam_corner_inner: 'in Innenecken', o_z_seam_corner_outer: 'an Außenecken', o_z_seam_corner_any: 'innen oder außen', o_z_seam_corner_weighted: 'automatisch',
     sec_machine: 'Maschine', machineNote: 'Werte gehören zum gewählten Drucker und werden beim Druckerwechsel neu gesetzt.',
     choosePrinter: 'Ändern ›', pickTitle: 'Drucker wählen', searchPrinter: 'Suchen: Hersteller oder Modell, z. B. „ender 3“', close: 'Schließen',
     noPrinterFound: 'Kein Drucker gefunden für „{q}“. Fehlt deiner? Einen allgemeinen Drucker (Marlin, Klipper, RepRapFirmware) wählen und Bettgröße im Reiter „Drucker“ anpassen.',
@@ -55,7 +57,7 @@ window.SLICER_I18N = {
     plateSaved: 'Druckplatte „{name}“ gespeichert.', deletePlate: 'Druckplatte löschen', deletePlateQ: 'Druckplatte „{name}“ löschen?', delete: 'Löschen', save: 'Speichern', ok: 'OK',
     remove: 'Entfernen', objInfo: '{name} · {x} × {y} × {z} mm', plateObjects: '{n} Objekte',
     w_outside: '„{name}“ liegt außerhalb des Druckbetts.', w_tooHigh: '„{name}“ ist zu hoch für den Drucker.', w_overlap: 'Objekte überlappen sich – sie werden zusammen gedruckt.',
-    modelFailed: 'Modell nicht ladbar: {name} ({msg})', notStl: 'Kein Modell (STL, 3MF, OBJ): {name}', repDone: '{name} repariert: {list}', repHoles: '{n} Loch/Löcher geschlossen', repFlipped: '{n} Flächen umgedreht', repBad: '{n} fehlerhafte Dreiecke entfernt', repOpen: '{name} ist nicht dicht ({n} offene Kanten) – der Druck kann Lücken haben.', emptyPlate: 'Die Druckplatte ist leer – „+ STL“ antippen.', newPlate: '+ Neue Druckplatte', newPlateTitle: 'Neue Druckplatte',
+    modelFailed: 'Modell nicht ladbar: {name} ({msg})', notStl: 'Kein Modell (STL, 3MF, OBJ): {name}', repDone: '{name} repariert: {list}', repHoles: '{n} Loch/Löcher geschlossen', repFlipped: '{n} Flächen umgedreht', repBad: '{n} fehlerhafte Dreiecke entfernt', repOpen: '{name} ist nicht dicht ({n} offene Kanten) – der Druck kann Lücken haben.', emptyPlate: 'Die Druckplatte ist leer – „+ Modell“ antippen.', newPlate: '+ Neue Druckplatte', newPlateTitle: 'Neue Druckplatte',
     modeEdit: 'Nur Einstellungen', modeBoth: 'Einstellungen und Ansicht', modeView: 'Nur Ansicht',
     tabPrinter: 'Drucker',
     tabParams: 'Parameter',
@@ -77,14 +79,14 @@ window.SLICER_I18N = {
     appName: 'ScriptSCAD Slicer',
     testBadge: 'Test {v}',
     listTitle: 'Modelle (STL aus Studio)',
-    listEmpty: 'Noch keine STL vorhanden. In ScriptSCAD Studio ein Projekt öffnen und „STL“ antippen – die Datei erscheint dann hier.',
+    listEmpty: 'Außer dem Testwürfel noch keine eigenen Modelle. In ScriptSCAD Studio ein Projekt öffnen und „STL“ antippen – die Datei erscheint dann hier.',
     testCube: 'Testwürfel 20 mm',
     testCubeSub: 'eingebautes Testmodell',
     back: '‹ Modelle',
     slice: 'Slicen',
     share: 'Teilen …',
     saveFiles: 'In Dateien sichern …',
-    log: 'Protokoll',
+    log: 'Protokoll', more: 'Mehr', viewLabel: 'Ansicht', addShort: 'Modell',
     material: 'Material',
     model: 'Modell',
     printer: 'Drucker',
@@ -110,6 +112,56 @@ window.SLICER_I18N = {
     shareFailed: 'Teilen fehlgeschlagen: {msg}',
     filesMissing: 'Dateien fehlen im Ordner ScriptSCAD/app:\n{list}\n\nBitte den Ordner „app“ vollständig ersetzen.',
     legendOuter: 'Außenwand', legendInner: 'Innenwand', legendSkin: 'Boden/Decke', legendFill: 'Füllung', legendSkirt: 'Skirt', legendSupport: 'Stütze',
+    history: 'Versionen', historyTitle: 'Gespeicherte Versionen', historyEmpty: 'Noch keine Versionen.', restore: 'Wiederherstellen',
+    versionsHint: 'Eine Version (Druckeinstellungen, Drucker, Start-/End-G-Code und Lage der Objekte) wird bei jedem Slicen, vor jeder KI-Änderung und vor dem Wiederherstellen gesichert. Wiederherstellen lässt sich mit ↶ bzw. ⌘Z rückgängig machen.',
+    versionsLoading: 'Lade Versionen …', restored: 'Version vom {date} wiederhergestellt.', restoredReload: 'Version vom {date} wiederhergestellt – die Objekte werden neu geladen (nicht mit ↶ rückgängig zu machen).',
+    vReason_slice: 'gesliced', vReason_ai: 'vor KI-Änderung', vReason_manual: 'gesichert',
+    // KI-Reiter (nur ScriptX auf dem Mac: slicer-ki.js, slicer-main.js)
+    tabAi: 'KI', kiProvider: 'KI-Anbieter', kiNew: 'Neu', kiNewTitle: 'Neues Gespräch (die KI vergisst den bisherigen Verlauf)',
+    kiPlaceholder: 'Fehler beschreiben oder Wunsch eingeben, z. B. „Fäden zwischen den Türmen“, „Einstellungen für eine Vase aus PETG“ oder „Objekt 90° drehen und doppelt so groß“ (↩ senden, ⇧↩ neue Zeile)',
+    kiPhoto: 'Foto anhängen …', kiPhotoTitle: 'Foto vom Druck (JPEG oder PNG) mitschicken', kiPhotoMax: 'Höchstens 4 Fotos je Nachricht.', kiRemove: 'Entfernen',
+    kiTest: 'Test (ohne KI)', kiUnavailable: 'nicht bereit', kiUsage: 'Abo-Verbrauch (5 Stunden): {n} %',
+    kiAuto: 'Wie in ScriptX ({name})', kiAutoNone: 'kein Anbieter gewählt', kiLoading: 'wird geprüft …',
+    kiLocal: 'Lokale KI – Stand und Fotos bleiben auf dem Mac. Sie bekommt einen gekürzten Stand ohne „Weitere Einstellungen“.',
+    kiErrLogin: 'Nicht angemeldet: in ScriptX unter Einstellungen › KI anmelden.',
+    kiErrLimit: 'Das Kontingent ist aufgebraucht. Später erneut versuchen oder oben einen anderen Anbieter wählen.',
+    kiErrNetwork: 'Keine Verbindung zum KI-Anbieter.',
+    kiSwitched: 'Anbieter gewechselt: {name} kennt das bisherige Gespräch nicht, sieht aber den aktuellen Stand.',
+    kiCtxCompact: '(Gekürzt: „Weitere Einstellungen“ fehlen hier; du darfst sie trotzdem mit ihrem Schlüssel ändern. Start-/End-G-Code nur auf Wunsch.)', kiSend: 'Senden', kiStop: 'Stopp',
+    kiCopy: 'Kopieren', kiCopied: 'Kopiert', kiPreparing: 'Änderungen werden vorbereitet …', kiThinking: 'Denkt nach …',
+    kiIntro: 'Beschreibe ein Druckproblem (gern mit Foto) oder wofür du druckst. Die KI sieht Drucker, Material, alle Einstellungen, Start-/End-G-Code und das letzte Slicen. Einstellungen und Objekte (Lage, Drehung, Größe, Anordnen) ändert sie selbst – du kannst jede Änderung mit „Rückgängig“ zurücknehmen.',
+    kiEmpty: 'Bitte zuerst etwas eingeben.', kiWorking: 'KI arbeitet …', kiWish: '## Nachricht des Nutzers\n{wish}',
+    kiApplied: '{n} Änderung(en) übernommen', kiUndone: 'Rückgängig gemacht', kiUndonePart: '{n} von {all} zurückgesetzt (der Rest wurde inzwischen anders geändert).',
+    kiGcodeChanged: '{what} geändert', kiMore: '{n} weitere', kiNoChange: 'Keine Änderung nötig – die Werte waren schon so eingestellt.', kiUndo: 'Rückgängig',
+    kiRejUnknown: 'Unbekannte Einstellung „{key}“ – nicht übernommen.', kiRejFormat: 'Ungültige Angabe „{key}“ – nicht übernommen.',
+    kiRejRange: '{key}: {value} ist nicht erlaubt ({range}) – nicht übernommen.',
+    kiStopped: 'Gestoppt.', kiSkipped: 'Nicht mitgeschickt (kein JPEG/PNG): {list}', kiStatusApplied: 'KI hat Einstellungen geändert.', kiAnswered: 'KI hat geantwortet.',
+    kiBlockBroken: 'Die Änderungen der KI waren nicht lesbar ({msg}). Bitte noch einmal fragen.', kiOn: 'an', kiOff: 'aus',
+    kiSliceNotReady: 'Nicht gesliced: CuraEngine lädt noch.', kiSliceEmpty: 'Nicht gesliced: die Druckplatte ist leer.', kiSliceFailed: 'Slicen fehlgeschlagen: {msg}',
+    kiSliced: 'Gesliced: {time}, {m} m / {g} g Filament, {layers} Schichten – G-Code über „Exportieren“ sichern.',
+    kiEmptyAnswer: 'Die KI hat nichts geantwortet.', kiNoImage: 'Kein lesbares Bild (bitte JPEG oder PNG): {name}',
+    kiCtxHead: '## Aktueller Stand im ScriptSCAD Slicer (nur dieser gilt)',
+    kiCtxPrinter: 'Drucker: {name} – Bett {x} × {y} × {z} mm, Düse {nozzle} mm, Filament {fil} mm, Firmware {flavor}', kiNoHeatedBed: 'ohne Heizbett',
+    kiCtxMaterial: 'Material: {m} (wählbar: {list})', kiCtxPlate: 'Druckplatte „{name}“ mit {n} Objekt(en) (Lage = Mitte des Objekts in mm, 0 / 0 = Bettmitte; Drehung in ° wie OpenSCAD rotate([x, y, z]), danach liegt es wieder auf dem Bett; Skalierung 1 = Originalgröße):', kiCtxObject: '{i}. „{name}“: Größe {size} mm, Lage x {x} / y {y}, Drehung [{rot}], Skalierung [{scale}]',
+    kiObjChanged: 'Objekt „{name}“: {list}', kiObjPos: 'Lage {from} → {to} mm', kiObjRot: 'Drehung {from} → {to}°', kiObjSize: 'Größe {from} → {to} mm',
+    kiObjOutside: '⚠︎ Liegt nicht ganz auf dem Bett oder ist zu hoch: {list}', kiRejObject: 'Objekt „{key}“ nicht gefunden – nicht geändert.', kiRejNoObjects: 'Die Druckplatte ist leer – keine Objekte zu ändern.', kiCtxNoPlate: 'Druckplatte: leer',
+    kiCtxResult: 'Letztes Slicen: {time}, {m} m / {g} g Filament, {layers} Schichten.', kiCtxStale: '(Einstellungen seitdem geändert)', kiCtxNoResult: 'Noch nicht gesliced.',
+    kiCtxWarn: 'Warnungen: {list}', kiCtxSettings: '## Einstellungen (Schlüssel = Wert · erlaubt · Bezeichnung)',
+    kiRules: 'Du bist der Druck-Assistent im ScriptSCAD Slicer (FDM-Druck mit CuraEngine). Du hilfst, Druckfehler zu beheben und Einstellungen für einen bestimmten Druck zu finden. Jede Nachricht enthält den aktuellen Stand des Slicers; nur dieser gilt, auch wenn frühere Änderungen anders aussahen (sie können rückgängig gemacht worden sein).\n\n' +
+      'Du kannst Einstellungen und Objekte selbst ändern. Hänge dazu am Ende der Antwort genau einen Block an, z. B.:\n```scriptscad-slicer\n{"material": "PETG", "values": {"nozzleTemp": 240, "fanMax": 50}, "startGcode": "…", "endGcode": "…", "objects": [{"index": 1, "x": 0, "y": 20, "rot": [90, 0, 0], "scale": 1.5}], "arrange": false, "slice": true}\n```\n' +
+      'Regeln:\n' +
+      '- Nur Schlüssel aus der Liste im Stand; Zahlen in der angegebenen Einheit und im erlaubten Bereich, Auswahlwerte genau wie angegeben, Schalter als true/false. Alles ist freiwillig – lass weg, was gleich bleibt.\n' +
+      '- "material" setzt zuerst die Standardwerte dieses Materials; Werte in "values" gelten danach.\n' +
+      '- "machine" (Bett, Düse, Filament, Firmware) nur ändern, wenn der Nutzer sagt, dass diese Angaben falsch sind.\n' +
+      '- "startGcode"/"endGcode" immer als vollständigen neuen Text. Platzhalter wie {material_print_temperature_layer_0} oder [first_layer_temperature] beibehalten. Keine Befehle, die die Firmware dauerhaft ändern (z. B. M500), außer der Nutzer will es ausdrücklich.\n' +
+      '- "objects": Liste von Objekten der Druckplatte, gewählt über "index" (Nummer aus dem Stand) oder "name". Felder (alle freiwillig): "x"/"y" = Lage der Mitte in mm (0 / 0 = Bettmitte), "rot" = [x, y, z] in ° (absolut, wie OpenSCAD rotate), "scale" = Faktor (Zahl = gleichmäßig, oder [x, y, z]; 1 = Originalgröße, absolut), "size" = [x, y, z] Wunschmaß in mm (null = frei; nur eine Achse = gleichmäßig), "layFlat": true = größte ebene Fläche nach unten. Objekte müssen ganz aufs Bett passen und sollten sich nicht überlappen.\n' +
+      '- "arrange": true ordnet alle Objekte automatisch auf dem Bett an.\n' +
+      '- "slice": true, wenn der Nutzer gleich den fertigen G-Code möchte; der Slicer slict dann sofort.\n' +
+      '- Änderungen gelten sofort, der Nutzer kann sie rückgängig machen. Schreib vor dem Block kurz in Stichpunkten, was du änderst und warum.\n' +
+      '- Bei Fehlerbeschreibungen: nenne die wahrscheinlichste Ursache und ändere zuerst wenige, wirksame Werte. Fehlt Wichtiges (z. B. wie der Fehler aussieht), frag nach und hänge keinen Block an. Ursachen außerhalb des Slicers (Bett leveln, Düse verstopft, feuchtes Filament) nenne als Tipp.\n' +
+      '- Andere G-Code-Stücke (z. B. Filamentwechsel) als ```gcode-Block; sie werden nur angezeigt.\n' +
+      '- Antworte auf Deutsch, kurz und konkret.',
+    kiTestAnswer: 'Test ohne KI: Für feine Fäden (Stringing) helfen meist mehr Rückzug und etwas weniger Temperatur.\n- Rückzug 0,8 → 1,2 mm\n- Düse 5 °C kühler\n\n```gcode\nM600 ; Filamentwechsel (nur angezeigt)\n```\n\n```scriptscad-slicer\n{"values": {"retract": 1.2, "nozzleTemp": 225, "fanMax": 999, "gibtsNicht": 1}}\n```',
   },
   en: {
     tabObjects: 'Objects', importGcode: 'Import profile …', addPrinterGcode: 'Import printer or profile …', exportProfiles: 'Share printers & profiles …', profImportTitle: 'Take over printers & profiles', profImportText: '{printers} own printers and {params} parameter profiles in the file.', profImportSame: '{n} of them already exist – they will be replaced.', profImportDone: 'Taken over: {printers} printers, {params} profiles', profExported: 'File saved: {file}', netOffNote: 'For printers with OctoPrint, Klipper (Moonraker/Mainsail/Fluidd) or PrusaLink on Wi-Fi: upload G-code directly and start it. The Kobra 2 Neo cannot do this out of the box.', netNote: 'The key is stored securely in the iOS keychain (not in iCloud files). The first time, iOS may ask whether Scriptable may find devices on the local network → Allow.', netKeySave: 'Save', netKeyStored: '•••••• saved', netKeyOptional: 'only if set up', netKeySavedToast: 'API key saved', netKeyRemoved: 'API key removed', netTest: 'Test connection', netTesting: 'Connecting …', netOk: 'Connected: {info}', netFail: 'No connection: {msg}', netSendBtn: 'Send to {name}', netSendTitle: 'Send to {name}', netSendText: 'Upload G-code to {url}.\nStart printing right away? Only if the bed is clear and you are nearby.', netUploadPrint: 'Upload and print', netUploadOnly: 'Upload only', netSending: 'Uploading G-code …', netPrinting: 'uploaded, print started', netUploaded: 'uploaded', netNoUrl: 'Address missing', settingsTitle: 'Settings', setLanguage: 'Language', setTheme: 'Appearance', setAuto: 'Automatic', setLight: 'Light', setDark: 'Dark', settingsNote: 'Language and appearance apply to ScriptSCAD Studio and Slicer.',
@@ -117,7 +169,7 @@ window.SLICER_I18N = {
       updateNewerTitle: 'Version {v} available', updateNewerText: 'Installed: {cur}\nNew: {v}\n\n{notes}\n\nDownload now? (Nothing is installed automatically.)', updateDownload: 'Download',
       updateCurrent: 'You have the current version ({v}).', updateNoSource: 'The update check is not set up yet. It comes with the public installation package.', updateError: 'Update check not possible: {msg}', updateLoading: 'Downloading update …',
       updateLoadedTitle: 'Version {v} downloaded', updateLoadedText: 'Saved: ScriptSCAD/{rel}\n\nHow to install it:\n1. In the Files app, tap the ZIP (unpacks it).\n2. In the ScriptSCAD folder, delete the old “app” folder and move the new one in.\n3. Quit Scriptable completely and start again.',
-      saveToFiles: 'Save to Files …', shortcutsTitle: 'Keyboard shortcuts (hardware keyboard)', shortcuts: '⌘1 / ⌘2 / ⌘3 Printer / Parameters / Objects · ⌘↩ Slice · ⌘Z / ⇧⌘Z Undo / Redo (outside input fields)', undo: 'Undo', redo: 'Redo', arrange: 'Arrange',
+      saveToFiles: 'Save to Files …', shortcutsTitle: 'Keyboard shortcuts (hardware keyboard)', shortcuts: '⌘1 / ⌘2 / ⌘3 / ⌘4 Printer / Parameters / Objects / AI (Mac only) · ⌘↩ Slice · ⌘Z / ⇧⌘Z Undo / Redo (outside input fields)', undo: 'Undo', redo: 'Redo', arrange: 'Arrange',
     objCount: 'Objects on the print plate ({n})', objHint: 'Tap an object in the list or in the 3D view to change its position, rotation and size.',
     tagTooHigh: 'too tall', tagOutside: 'outside', objPosition: 'Position (0 = bed centre)', objCenter: 'Centre', objRotation: 'Rotation', objLayFlat: 'Lay on face',
     objRotReset: 'Reset rotation', objSize: 'Size', objUniform: 'Scale uniformly', objScale: 'Scale', objScaleReset: 'Original size',
@@ -150,6 +202,8 @@ window.SLICER_I18N = {
     o_buildplate: 'build plate only', o_everywhere: 'everywhere', o_none: 'none', o_skirt: 'Skirt', o_brim: 'Brim', o_raft: 'Raft',
     on: 'on', off: 'off',
     group_recent: 'Recently used', group_own: 'Own', group_general: 'Generic (by firmware)', group_library: 'Library (OrcaSlicer + Cura)',
+    // 10r: weitere Druckeinstellungen
+    autoValue: 'auto', moreSettings: 'More settings ({n})', moreChanged: '{n} changed', sec_cooling: 'Cooling', sec_bridge: 'Bridges', w_fan: 'Fan min. is higher than fan max. – the lower value is used.', l_flow: 'Flow', l_flow0: 'Flow 1st layer', l_shrink: 'Size compensation (shrinkage)', l_fanFirst: 'Fan 1st layer', l_fanFullLayer: 'Normal fan from layer', l_minLayerTime: 'Minimum layer time', l_fanMaxTime: 'More fan below (layer time)', l_minSpeed: 'Slowest speed for cooling', l_liftHead: 'Lift head and wait', l_outerLineWidth: 'Outer wall line width', l_infillLineWidth: 'Infill line width', l_lineWidthFirst: '1st layer line width', l_elephantFoot: 'Elephant foot compensation', l_xyOffset: 'X/Y size correction', l_holeOffset: 'Hole size correction', l_adaptive: 'Variable layer height', l_adaptiveVar: 'Maximum variation', l_topPattern: 'Top/bottom pattern', l_outerFirst: 'Outer wall first', l_thinWalls: 'Print thin walls', l_extraWall: 'Extra wall every 2nd layer', l_skinOverlap: 'Skin/wall overlap', l_overhangSlow: 'Slow down overhangs', l_overhangAngle: 'Slow from angle', l_overhangSpeed: 'Overhang speed', l_infillOverlap: 'Wall overlap', l_infillAngle: 'Angle', l_infillWalls: 'Extra walls around infill', l_infillLayers: 'Infill every n layers', l_gradualSteps: 'Denser to the top (steps)', l_gradualHeight: 'Step height', l_infillFirst: 'Infill before walls', l_infillConnect: 'Connect lines', l_minInfillArea: 'Solid below area', l_speedInnerWall: 'Inner walls', l_speedTopBottom: 'Top/bottom', l_speedSupport: 'Supports', l_speedTravel0: 'Travel 1st layer', l_slowLayers: 'Slow first layers', l_accel: 'Set acceleration', l_accelPrint: 'Accel. print', l_accelOuter: 'Accel. outer wall', l_accelTravel: 'Accel. travel', l_accelFirst: 'Accel. 1st layer', l_jerk: 'Set jerk', l_jerkPrint: 'Jerk print', l_jerkTravel: 'Jerk travel', l_primeSpeed: 'Prime speed', l_retractMinTravel: 'Only for travel above', l_hopCollide: 'Z hop only over parts', l_zHopSpeed: 'Z hop speed', l_retractExtra: 'Extra prime amount', l_retractLayer: 'Retract at layer change', l_retractOuter: 'Retract before outer wall', l_retractMax: 'Max. retractions in a row', l_combing: 'Keep travel inside part', l_combingMax: 'No retraction up to (0 = always)', l_avoidParts: 'Avoid printed parts', l_avoidDist: 'Avoid distance', l_wipeDist: 'Wipe nozzle', l_coasting: 'Coasting', l_coastVolume: 'Coasting volume', l_supportStructure: 'Structure', l_supportDensity: 'Density', l_supportPattern: 'Pattern', l_supportWalls: 'Support walls', l_supportZ: 'Top/bottom distance', l_supportXY: 'Side distance', l_supportOffset: 'Widen', l_supportRoof: 'Dense interface', l_supportRoofHeight: 'Interface thickness', l_supportRoofDensity: 'Interface density', l_supportBrim: 'Support brim', l_supportFan: 'Separate fan above supports', l_supportFanSpeed: 'Fan above supports', l_treeAngle: 'Branch angle', l_treeDiameter: 'Branch diameter', l_treeDistance: 'Branch distance', l_brimOutside: 'Brim outside only', l_skirtLines: 'Skirt lines', l_skirtGap: 'Skirt distance', l_skirtLength: 'Minimum length', l_raftMargin: 'Raft margin', l_raftGap: 'Raft air gap', l_raftLayers: 'Raft top layers', l_bridge: 'Custom bridge settings', l_bridgeSpeed: 'Speed', l_bridgeFlow: 'Flow', l_bridgeFan: 'Fan', l_seamCorner: 'Seam at corners', l_ironingSpeed: 'Ironing speed', l_ironingTop: 'Iron topmost layer only', l_fuzzy: 'Rough surface (fuzzy skin)', l_fuzzyThickness: 'Roughness', l_fuzzyDist: 'Point distance', l_draftShield: 'Draft shield wall', l_draftDist: 'Draft shield distance', l_conical: 'Make overhangs printable (changes shape)', l_conicalAngle: 'Largest overhang', o_trihexagon: 'Tri-hexagon', o_cubicsubdiv: 'Cubic (sparser inside)', o_tetrahedral: 'Octet', o_quarter_cubic: 'Quarter cubic', o_cross: 'Cross', o_cross_3d: 'Cross 3D', o_all: 'always', o_noskin: 'not in skin', o_infill: 'infill only', o_off: 'off', o_normal: 'Normal', o_tree: 'Tree', o_z_seam_corner_none: 'any', o_z_seam_corner_inner: 'inner corners', o_z_seam_corner_outer: 'outer corners', o_z_seam_corner_any: 'inner or outer', o_z_seam_corner_weighted: 'automatic',
     sec_machine: 'Machine', machineNote: 'These values belong to the selected printer and are reset when you change the printer.',
     choosePrinter: 'Change ›', pickTitle: 'Choose printer', searchPrinter: 'Search: maker or model, e.g. “ender 3”', close: 'Close',
     noPrinterFound: 'No printer found for “{q}”. Missing yours? Choose a generic printer (Marlin, Klipper, RepRapFirmware) and adjust the bed size in the “Printer” tab.',
@@ -166,7 +220,7 @@ window.SLICER_I18N = {
     plateSaved: 'Print plate “{name}” saved.', deletePlate: 'Delete print plate', deletePlateQ: 'Delete print plate “{name}”?', delete: 'Delete', save: 'Save', ok: 'OK',
     remove: 'Remove', objInfo: '{name} · {x} × {y} × {z} mm', plateObjects: '{n} objects',
     w_outside: '“{name}” is outside the print bed.', w_tooHigh: '“{name}” is too tall for the printer.', w_overlap: 'Objects overlap – they will be printed as one.',
-    modelFailed: 'Cannot load model: {name} ({msg})', notStl: 'Not a model (STL, 3MF, OBJ): {name}', repDone: '{name} repaired: {list}', repHoles: '{n} hole(s) closed', repFlipped: '{n} faces flipped', repBad: '{n} broken triangles removed', repOpen: '{name} is not watertight ({n} open edges) – the print may have gaps.', emptyPlate: 'The print plate is empty – tap “+ STL”.', newPlate: '+ New print plate', newPlateTitle: 'New print plate',
+    modelFailed: 'Cannot load model: {name} ({msg})', notStl: 'Not a model (STL, 3MF, OBJ): {name}', repDone: '{name} repaired: {list}', repHoles: '{n} hole(s) closed', repFlipped: '{n} faces flipped', repBad: '{n} broken triangles removed', repOpen: '{name} is not watertight ({n} open edges) – the print may have gaps.', emptyPlate: 'The print plate is empty – tap “+ Model”.', newPlate: '+ New print plate', newPlateTitle: 'New print plate',
     modeEdit: 'Settings only', modeBoth: 'Settings and view', modeView: 'View only',
     tabPrinter: 'Printer',
     tabParams: 'Settings',
@@ -188,14 +242,14 @@ window.SLICER_I18N = {
     appName: 'ScriptSCAD Slicer',
     testBadge: 'Test {v}',
     listTitle: 'Models (STL from Studio)',
-    listEmpty: 'No STL yet. In ScriptSCAD Studio open a project and tap “STL” – the file will appear here.',
+    listEmpty: 'No models of your own yet besides the test cube. In ScriptSCAD Studio open a project and tap “STL” – the file will appear here.',
     testCube: 'Test cube 20 mm',
     testCubeSub: 'built-in test model',
     back: '‹ Models',
     slice: 'Slice',
     share: 'Share …',
     saveFiles: 'Save to Files …',
-    log: 'Log',
+    log: 'Log', more: 'More', viewLabel: 'View', addShort: 'Model',
     material: 'Material',
     model: 'Model',
     printer: 'Printer',
@@ -221,5 +275,55 @@ window.SLICER_I18N = {
     shareFailed: 'Sharing failed: {msg}',
     filesMissing: 'Files missing in folder ScriptSCAD/app:\n{list}\n\nPlease replace the whole “app” folder.',
     legendOuter: 'Outer wall', legendInner: 'Inner wall', legendSkin: 'Top/bottom', legendFill: 'Infill', legendSkirt: 'Skirt', legendSupport: 'Support',
+    history: 'Versions', historyTitle: 'Saved versions', historyEmpty: 'No versions yet.', restore: 'Restore',
+    versionsHint: 'A version (print settings, printer, start/end G-code and object placement) is saved on every slice, before every AI change and before restoring. Restoring can be undone with ↶ or ⌘Z.',
+    versionsLoading: 'Loading versions …', restored: 'Version from {date} restored.', restoredReload: 'Version from {date} restored – the objects are reloaded (cannot be undone with ↶).',
+    vReason_slice: 'sliced', vReason_ai: 'before AI change', vReason_manual: 'saved',
+    // AI tab (ScriptX on the Mac only: slicer-ki.js, slicer-main.js)
+    tabAi: 'AI', kiProvider: 'AI provider', kiNew: 'New', kiNewTitle: 'New conversation (the AI forgets the previous messages)',
+    kiPlaceholder: 'Describe a problem or what you need, e.g. "strings between the towers", "settings for a PETG vase" or "rotate the object by 90 degrees and make it twice as big" (return sends, shift-return new line)',
+    kiPhoto: 'Attach photo …', kiPhotoTitle: 'Send a photo of the print (JPEG or PNG)', kiPhotoMax: 'At most 4 photos per message.', kiRemove: 'Remove',
+    kiTest: 'Test (no AI)', kiUnavailable: 'not ready', kiUsage: 'Subscription usage (5 hours): {n} %',
+    kiAuto: 'As in ScriptX ({name})', kiAutoNone: 'no provider chosen', kiLoading: 'checking …',
+    kiLocal: 'Local AI – state and photos stay on the Mac. It gets a shortened state without “More settings”.',
+    kiErrLogin: 'Not signed in: sign in under Settings › AI in ScriptX.',
+    kiErrLimit: 'The usage limit has been reached. Try again later or choose another provider above.',
+    kiErrNetwork: 'No connection to the AI provider.',
+    kiSwitched: 'Provider changed: {name} does not know the conversation so far, but sees the current state.',
+    kiCtxCompact: '(Shortened: “More settings” are missing here; you may still change them by key. Start/end G-code only on request.)', kiSend: 'Send', kiStop: 'Stop',
+    kiCopy: 'Copy', kiCopied: 'Copied', kiPreparing: 'Preparing changes …', kiThinking: 'Thinking …',
+    kiIntro: 'Describe a print problem (a photo helps) or what you are printing. The AI sees printer, material, all settings, start/end G-code and the last slice. It changes settings and objects (position, rotation, size, arrangement) itself – you can take each change back with "Undo".',
+    kiEmpty: 'Please type something first.', kiWorking: 'AI is working …', kiWish: '## Message from the user\n{wish}',
+    kiApplied: '{n} change(s) applied', kiUndone: 'Undone', kiUndonePart: '{n} of {all} reset (the rest has been changed since).',
+    kiGcodeChanged: '{what} changed', kiMore: '{n} more', kiNoChange: 'Nothing to change – the values were already set like this.', kiUndo: 'Undo',
+    kiRejUnknown: 'Unknown setting "{key}" – not applied.', kiRejFormat: 'Invalid entry "{key}" – not applied.',
+    kiRejRange: '{key}: {value} is not allowed ({range}) – not applied.',
+    kiStopped: 'Stopped.', kiSkipped: 'Not sent (not JPEG/PNG): {list}', kiStatusApplied: 'The AI changed settings.', kiAnswered: 'The AI answered.',
+    kiBlockBroken: 'The changes from the AI could not be read ({msg}). Please ask again.', kiOn: 'on', kiOff: 'off',
+    kiSliceNotReady: 'Not sliced: CuraEngine is still loading.', kiSliceEmpty: 'Not sliced: the build plate is empty.', kiSliceFailed: 'Slicing failed: {msg}',
+    kiSliced: 'Sliced: {time}, {m} m / {g} g filament, {layers} layers – save the G-code with "Export".',
+    kiEmptyAnswer: 'The AI did not answer.', kiNoImage: 'No readable image (please JPEG or PNG): {name}',
+    kiCtxHead: '## Current state in ScriptSCAD Slicer (only this counts)',
+    kiCtxPrinter: 'Printer: {name} – bed {x} × {y} × {z} mm, nozzle {nozzle} mm, filament {fil} mm, firmware {flavor}', kiNoHeatedBed: 'no heated bed',
+    kiCtxMaterial: 'Material: {m} (available: {list})', kiCtxPlate: 'Build plate "{name}" with {n} object(s) (position = centre of the object in mm, 0 / 0 = bed centre; rotation in degrees like OpenSCAD rotate([x, y, z]), afterwards it lies on the bed again; scale 1 = original size):', kiCtxObject: '{i}. "{name}": size {size} mm, position x {x} / y {y}, rotation [{rot}], scale [{scale}]',
+    kiObjChanged: 'Object "{name}": {list}', kiObjPos: 'position {from} → {to} mm', kiObjRot: 'rotation {from} → {to}°', kiObjSize: 'size {from} → {to} mm',
+    kiObjOutside: '⚠︎ Not completely on the bed or too high: {list}', kiRejObject: 'Object "{key}" not found – not changed.', kiRejNoObjects: 'The build plate is empty – no objects to change.', kiCtxNoPlate: 'Build plate: empty',
+    kiCtxResult: 'Last slice: {time}, {m} m / {g} g filament, {layers} layers.', kiCtxStale: '(settings changed since)', kiCtxNoResult: 'Not sliced yet.',
+    kiCtxWarn: 'Warnings: {list}', kiCtxSettings: '## Settings (key = value · allowed · name)',
+    kiRules: 'You are the print assistant in ScriptSCAD Slicer (FDM printing with CuraEngine). You help to fix print problems and to find settings for a specific print. Every message contains the current state of the slicer; only that counts, even if earlier changes looked different (they may have been undone).\n\n' +
+      'You can change settings and objects yourself. To do so, add exactly one block at the end of your answer, e.g.:\n```scriptscad-slicer\n{"material": "PETG", "values": {"nozzleTemp": 240, "fanMax": 50}, "startGcode": "…", "endGcode": "…", "objects": [{"index": 1, "x": 0, "y": 20, "rot": [90, 0, 0], "scale": 1.5}], "arrange": false, "slice": true}\n```\n' +
+      'Rules:\n' +
+      '- Only keys from the list in the state; numbers in the given unit and within the allowed range, choices exactly as listed, switches as true/false. Everything is optional – leave out what stays the same.\n' +
+      '- "material" first sets the defaults of that material; values in "values" apply afterwards.\n' +
+      '- Only change "machine" (bed, nozzle, filament, firmware) if the user says these are wrong.\n' +
+      '- "startGcode"/"endGcode" always as the complete new text. Keep placeholders such as {material_print_temperature_layer_0} or [first_layer_temperature]. No commands that change the firmware permanently (e.g. M500) unless the user explicitly wants it.\n' +
+      '- "objects": list of objects on the build plate, chosen by "index" (number from the state) or "name". Fields (all optional): "x"/"y" = position of the centre in mm (0 / 0 = bed centre), "rot" = [x, y, z] in degrees (absolute, like OpenSCAD rotate), "scale" = factor (number = uniform, or [x, y, z]; 1 = original size, absolute), "size" = [x, y, z] target size in mm (null = free; only one axis = uniform), "layFlat": true = largest flat face down. Objects must fit completely on the bed and should not overlap.\n' +
+      '- "arrange": true arranges all objects on the bed automatically.\n' +
+      '- "slice": true if the user wants the finished G-code right away; the slicer then slices immediately.\n' +
+      '- Changes apply immediately and the user can undo them. Before the block, list briefly what you change and why.\n' +
+      '- For problem descriptions: name the most likely cause and change a few effective values first. If something important is missing (e.g. what the problem looks like), ask and add no block. Mention causes outside the slicer (bed levelling, clogged nozzle, wet filament) as a tip.\n' +
+      '- Other G-code snippets (e.g. filament change) as a ```gcode block; they are only shown.\n' +
+      '- Answer in English, short and concrete.',
+    kiTestAnswer: 'Test without AI: more retraction and a slightly lower temperature usually help against stringing.\n- Retraction 0.8 → 1.2 mm\n- Nozzle 5 °C cooler\n\n```gcode\nM600 ; filament change (only shown)\n```\n\n```scriptscad-slicer\n{"values": {"retract": 1.2, "nozzleTemp": 225, "fanMax": 999, "gibtsNicht": 1}}\n```',
   },
 };

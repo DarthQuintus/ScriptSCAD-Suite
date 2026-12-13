@@ -125,6 +125,63 @@
     return { toggle: () => show(!isOpen()), show, isOpen, pct: () => Math.round(clamp(pct)) };
   }
 
-  root.UICommon = { svg, iconButton, contentRect, safeTop, splitter };
+  // 10s: „Mehr“-Menü in der Kopfzeile. Seltene Werkzeuge wandern mitsamt ihren Klick-Funktionen und ihrem Zustand (aus, an, versteckt)
+  // in ein aufklappbares Menü; auf schmalen Fenstern (iPhone) zusätzlich die mit narrow: true. Im Menü steht der Name (aria-label) neben dem Symbol.
+  // o: { button, items: [{ id, narrow, caption() }], narrowQuery, onPlace }
+  function moreMenu(o) {
+    const btn = o.button;
+    const menu = document.createElement('div');
+    menu.id = 'moreMenu'; menu.className = 'hidden'; menu.setAttribute('role', 'menu');
+    document.body.appendChild(menu);
+    const mq = window.matchMedia(o.narrowQuery || '(max-width: 600px)');
+    const slots = o.items.map((it) => {
+      const el = $(it.id);
+      const mark = document.createComment('Platz für ' + it.id);
+      el.parentNode.insertBefore(mark, el);
+      let row = null;
+      if (it.caption) { row = document.createElement('div'); row.className = 'moreRow'; row.appendChild(document.createElement('span')).className = 'moreCap'; }
+      return { it, el, mark, row };
+    });
+    const isOpen = () => !menu.classList.contains('hidden');
+    function close() { if (!isOpen()) return; menu.classList.add('hidden'); btn.classList.remove('on'); btn.setAttribute('aria-expanded', 'false'); }
+    function open() {
+      menu.classList.remove('hidden'); btn.classList.add('on'); btn.setAttribute('aria-expanded', 'true');
+      const r = btn.getBoundingClientRect();
+      menu.style.top = Math.round(r.bottom + 6) + 'px';
+      const right = Math.max(6, Math.round(window.innerWidth - r.right));
+      menu.style.right = right + 'px';
+      menu.style.maxWidth = (window.innerWidth - right - 6) + 'px'; // nie links aus dem Bild
+      menu.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 16) + 'px';
+    }
+    function place() {
+      let n = 0;
+      for (const s of slots) {
+        if (!s.it.narrow || mq.matches) {
+          n++;
+          if (s.row) { s.row.firstChild.textContent = s.it.caption(); s.row.appendChild(s.el); menu.appendChild(s.row); } else menu.appendChild(s.el);
+          s.el.classList.add('inMenu');
+        } else {
+          if (s.el.previousSibling !== s.mark) s.mark.parentNode.insertBefore(s.el, s.mark.nextSibling);
+          if (s.row) s.row.remove();
+          s.el.classList.remove('inMenu');
+        }
+      }
+      btn.classList.toggle('hidden', !n);
+      if (!n) close();
+      if (o.onPlace) o.onPlace();
+    }
+    btn.setAttribute('aria-haspopup', 'menu'); btn.setAttribute('aria-expanded', 'false');
+    btn.addEventListener('click', () => (isOpen() ? close() : open()));
+    // Antippen eines Eintrags: dessen eigene Funktion läuft zuerst (Ziel vor Menü), danach schließt das Menü
+    menu.addEventListener('click', (e) => { if (e.target.closest('button')) close(); });
+    document.addEventListener('pointerdown', (e) => { if (isOpen() && !menu.contains(e.target) && !btn.contains(e.target)) close(); }, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen()) { close(); btn.focus(); } });
+    window.addEventListener('resize', close);
+    if (mq.addEventListener) mq.addEventListener('change', place); else if (mq.addListener) mq.addListener(place);
+    place();
+    return { place, close, open, isOpen };
+  }
+
+  root.UICommon = { svg, iconButton, contentRect, safeTop, splitter, moreMenu };
   root.LogPanel = logPanel;
 })(typeof window !== 'undefined' ? window : globalThis);

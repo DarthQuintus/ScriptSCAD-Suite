@@ -1,146 +1,169 @@
-# ScriptSCAD – parametrisches 3D-CAD und Slicer für das iPad
+<div align="center">
 
-**Konstruiere 3D-druckbare Teile auf dem iPad mit OpenSCAD-Code, Reglern oder in normaler Sprache – und slice sie für deinen Drucker. Alles auf dem Gerät, offline, kostenlos und quelloffen.**
+[English](README.md) · **Deutsch**
 
-[English version](README.md)
+<img src="docs/images/icon-studio.png" width="112" alt="App-Symbol von ScriptSCAD Studio">&nbsp;&nbsp;&nbsp;<img src="docs/images/icon-slicer.png" width="112" alt="App-Symbol von ScriptSCAD Slicer">
 
-<p align="center">
-  <img src="docs/images/studio-code.png" width="720" alt="ScriptSCAD Studio: links OpenSCAD-Code, rechts die gerenderte Kiste in 3D">
-  <br>
-  <sub>ScriptSCAD Studio auf einem iPad Air (Beispielprojekt)</sub>
-</p>
+# ScriptSCAD
 
-ScriptSCAD besteht aus zwei [Scriptable](https://scriptable.app)-Skripten:
+**3D-Druckteile konstruieren und für deinen Drucker slicen. Auf dem iPad, offline. Jetzt auch mit KI-Chat auf dem Mac.**
 
-| | |
-|---|---|
-| **ScriptSCAD Studio** | OpenSCAD-Editor mit 3D-Ansicht, Reglern für jeden Parameter, Objekt-Editor und STL-/3MF-Export. Auf Wunsch ändert eine KI (Apple Intelligence, ChatGPT oder Claude) dein Modell. |
-| **ScriptSCAD Slicer** | Macht aus STL-/3MF-/OBJ-Dateien G-Code mit der bewährten CuraEngine – Druckerbibliothek, Profile, 3D-Schichtvorschau, Upload zu OctoPrint/Klipper/PrusaLink. |
+[**⬇︎ ScriptSCAD laden**](https://github.com/DarthQuintus/ScriptSCAD-Suite/releases/latest)
 
-## Was ist anders als bei anderen Apps?
+iPad und iPhone mit [Scriptable](https://scriptable.app) · Mac mit [ScriptX](https://github.com/DarthQuintus/ScriptX) · Deutsch und Englisch · kostenlos und quelloffen
 
-- **Echtes OpenSCAD auf dem iPad, komplett offline.** Die offizielle OpenSCAD-Engine läuft lokal als WebAssembly. Kein Server, kein Konto, kein Internet – außer du fragst eine KI.
-- **Code, Regler *und* KI am selben Modell.** OpenSCAD schreiben, Regler ziehen, Objekte in 3D antippen und verschieben/drehen/skalieren – oder einfach sagen: *„Mach die Wand 2 mm dicker.“* Jede Änderung bleibt lesbarer `.scad`-Code, der auch in OpenSCAD am Mac oder PC funktioniert.
-- **Deine eigene KI – ohne API-Schlüssel.** Die KI-Anfrage läuft über einen Apple-Kurzbefehl mit den KI-Apps, die du ohnehin nutzt (Apple Intelligence, ChatGPT-App, Claude-App). Es wird nur etwas gesendet, wenn du *An KI senden* antippst.
-- **Von der Idee zum G-Code ohne Computer.** Die meisten iPad-CAD-Apps hören bei der STL auf und brauchen einen Slicer am Computer oder in der Cloud. ScriptSCAD Slicer slict direkt auf dem iPad.
-- **Deine Dateien bleiben deine.** Alles liegt als normale Dateien in *iCloud Drive › Scriptable › ScriptSCAD* – leicht zu sichern, zu teilen und woanders zu öffnen.
-- **Frei und quelloffen** (GPL-3.0). Kein Abo, keine Werbung, kein Tracking.
+</div>
 
-## Funktionen
+![ScriptSCAD Studio auf dem iPad: links OpenSCAD-Code, rechts die gerenderte Box in 3D](docs/images/studio-code.png)
 
-**ScriptSCAD Studio**
-- Code-Editor mit Syntax-Hervorhebung, Autovervollständigung (OpenSCAD, eigene Module, BOSL2/MCAD) und Tastenkürzeln für die Hardware-Tastatur
-- Schnelle 3D-Ansicht (drehen/zoomen mit den Fingern), Schnittansicht, Farben aus `color()`
-- **Regler** für alle Variablen oben in der Datei, mit Vorlagen; **Objekt-Editor** für Lage, Drehung, Größe, Fasen und Abrundungen – Objekt in 3D antippen zum Auswählen
-- Projekte mit Versionsverlauf (rückgängig, vergleichen, wiederherstellen) und Papierkorb
-- **KI-Reiter:** Änderung beschreiben, Skizze, Foto, Dateien oder die aktuelle 3D-Ansicht mitgeben; den Vorschlag vor dem Übernehmen nebeneinander vergleichen. Fehler beim Rendern lassen sich von der KI reparieren
-- Eigene Bibliothek für Gewinde, Muttern, Schrauben, Fasen und Abrundungen, dazu **BOSL2**, **MCAD** und **NopSCADlib**; Schriften für `text()`
-- STL/OBJ/3MF/SVG/DXF als Teil importieren (`import()`) – z. B. um einem heruntergeladenen Modell eine Bohrung hinzuzufügen
-- Export als **STL**, **3MF mit Farben** oder **eine STL je Körper**; *Im Slicer öffnen* mit einem Tipp
-- Deutsch und Englisch, hell und dunkel, iPad und iPhone
+## Was ist ScriptSCAD?
 
-<p align="center">
-  <img src="docs/images/studio-sliders.png" width="360" alt="Regler und Objekt-Editor">
-  <img src="docs/images/studio-ai.png" width="360" alt="KI-Reiter mit Auswahl der KI, Skizze und Datei-Upload">
-</p>
+ScriptSCAD ist eine kleine CAD-Werkstatt, die als zwei Scripts in der kostenlosen App [Scriptable](https://scriptable.app) läuft:
 
-**ScriptSCAD Slicer**
-- **CuraEngine** (die Slicing-Engine von UltiMaker Cura) läuft lokal
-- **654 Drucker** aus den Bibliotheken von OrcaSlicer und Cura (Anycubic Kobra, Creality K1/Ender-3 V3, Elegoo Neptune 4, Prusa MK4/Core One, Voron, Qidi …) plus eigene Drucker mit Start-/End-G-Code
-- **Bambu Lab** A1, A1 mini, P1P, P1S, X1, X1 Carbon, X1E, A2L, P2S, H2S: Original-Start-Code, Export als **`.gcode.3mf`** zum Drucken von der microSD-Karte (*neu, Erfahrungsberichte willkommen*)
-- Einstellungen aus G-Code von Cura, PrusaSlicer/SuperSlicer, Bambu Studio/OrcaSlicer oder Simplify3D übernehmen
-- Einfache Einstellungen (Material, Temperaturen, Schichthöhe, Wände, Füllung, Stützen, Haftung …) plus Experten-Bereich (Naht, Bügeln, Vasen-Modus, Füllmuster); als Profile speichern
-- Mit leerer Druckplatte oder einem Modell beginnen; mehrere Objekte pro Druckplatte: verschieben, drehen, skalieren, auf eine Fläche legen, anordnen; automatische Netz-Reparatur
-- Vorschau in 3D, je Schicht und als G-Code, mit Zeitregler und Abspielen; Druckzeit und Filamentverbrauch
-- G-Code teilen/speichern oder an **OctoPrint**, **Klipper (Moonraker)** oder **PrusaLink** senden
+- **ScriptSCAD Studio** – ein OpenSCAD-Editor mit 3D-Ansicht, Feature-Baum, Parameter-Reglern und STL/3MF-Export.
+- **ScriptSCAD Slicer** – macht aus STL-, 3MF- und OBJ-Dateien G-Code für deinen Drucker, mit der bewährten CuraEngine.
+
+Die meisten CAD-Apps auf dem iPad hören beim STL auf und brauchen danach einen Slicer am Computer oder in der Cloud. **ScriptSCAD kommt auf dem iPad
+von der Idee bis zum G-Code**, ohne Konto, Server oder Internet. Programmieren musst du dafür nicht können: Wert ziehen, Objekt antippen oder einfach sagen, was du willst.
+
+## Was bringt es dir?
+
+- 🧊 **Echtes OpenSCAD, komplett offline.** Die offizielle OpenSCAD-Engine läuft direkt auf dem iPad. Jedes Modell bleibt lesbarer `.scad`-Code, der auch in OpenSCAD auf Mac oder PC aufgeht.
+- 🌳 **Klicken statt Code.** Der Feature-Baum zeigt dein Modell als Teile und Gruppen. Zieh ein Teil auf ein anderes, um es abzuziehen oder zu vereinigen, füge Formen, Bohrungen und Muster hinzu, blende Teile aus oder benenne sie um. Den Code schreibt ScriptSCAD.
+- 🎚️ **Jeder Parameter griffbereit.** Breite, Wand, Radius: mit − / + oder per Eingabe ändern, als Vorlage sichern, das Ergebnis sofort sehen.
+- 💬 **Sag einfach, was du willst.** *„Füg eine Trennwand ein und mach die Wände dicker.“* Die KI ändert dein Modell, du vergleichst alt und neu nebeneinander und entscheidest. Skizzen, Fotos und die aktuelle 3D-Ansicht können mit.
+- 🖨️ **Slicen auf dem iPad.** 654 Drucker (Prusa, Bambu Lab, Creality, Anycubic, Elegoo, Voron, Qidi …), 131 Druckeinstellungen, Schichtvorschau mit Abspielen, Druckzeit und Filamentverbrauch.
+- 📡 **Direkt zum Drucker.** G-Code an OctoPrint, Klipper (Moonraker) oder PrusaLink schicken, oder `.gcode.3mf` für Bambu-Lab-Drucker sichern.
+- 🖥️ **Auch auf dem Mac.** Mit [ScriptX](https://github.com/DarthQuintus/ScriptX) laufen dieselben Dateien auf deinem Mac – mit echtem KI-Chat in Studio *und* Slicer. [Mehr dazu unten](#scriptscad-auf-dem-mac).
+- ↩️ **Nichts geht verloren.** Rückgängig und Wiederholen, Versionen in Studio und Slicer, ein Papierkorb für Projekte.
+- ☁️ **Deine Dateien bleiben deine.** Alles liegt als normale Dateien in *iCloud Drive › Scriptable › ScriptSCAD*. Kein Abo, keine Werbung, kein Tracking.
 
 <p align="center">
-  <img src="docs/images/slicer-preview.png" width="720" alt="ScriptSCAD Slicer: links Einstellungen, rechts der geslicte Testwürfel mit Druckbahnen">
+  <img src="docs/images/studio-tree.png" width="49%" alt="Reiter Baum: Parameter mit − / + und das Modell als Baum aus Teilen">
+  <img src="docs/images/studio-ai.png" width="49%" alt="Reiter KI auf dem iPad: KI wählen, Skizze, Foto oder Dateien anhängen">
 </p>
 
----
+<div align="center"><sub>Links: der Baum mit Parametern und Teilen. Rechts: der KI-Reiter auf dem iPad, der über einen Apple-Kurzbefehl arbeitet. (Bilder aus der englischen Oberfläche)</sub></div>
 
-## Das brauchst du
+![ScriptSCAD Slicer: links die Druckeinstellungen, rechts der geslicte Testwürfel mit seinen Bahnen](docs/images/slicer-preview.png)
 
-| Du brauchst | Wozu |
-|---|---|
-| Ein **iPad** (empfohlen) oder iPhone | Entwickelt und getestet auf einem iPad Air (M2). |
-| Die kostenlose App **Scriptable** | Sie führt beide Skripte aus. Programmieren musst du **nicht** können. |
-| **iCloud Drive** eingeschaltet | Dort liegen die Skripte und Dateien von Scriptable. |
-| Optional: eine KI | **Apple Intelligence** (unterstütztes Gerät), die **ChatGPT-App** oder die **Claude-App** – plus der mitgelieferte Kurzbefehl. Ohne KI funktioniert alles andere offline. |
-| Optional: einen 3D-Drucker | Für den Slicer. |
+<div align="center"><sub>ScriptSCAD Slicer mit Druckzeit, Filament, Schichten und Zeitregler für die Vorschau.</sub></div>
 
----
+## ScriptSCAD auf dem Mac
 
-## Installation (etwa 5 Minuten)
+[**ScriptX**](https://github.com/DarthQuintus/ScriptX) führt Scriptable-Scripts auf dem Mac aus und liest denselben iCloud-Ordner. ScriptSCAD merkt,
+wenn es dort läuft, und bekommt einen KI-Chat, der ohne Kurzbefehle und ohne API-Schlüssel auskommt:
 
-### 1. Scriptable installieren
-[**→ Scriptable im App Store (kostenlos)**](https://apps.apple.com/app/scriptable/id1405459188)
-Die App danach einmal öffnen, damit ihr Ordner in iCloud Drive entsteht.
+- 💬 **Chat im Studio.** Änderung beschreiben, die Antwort läuft live ein, der Vorschlag erscheint als Vorschau in 3D. Übernehmen, verwerfen oder weiterfragen. Rendert der neue Code nicht, repariert die KI ihn selbst (bis zu zweimal).
+- 🔧 **Chat im Slicer.** *„Mein PETG-Druck zieht feine Fäden.“* Die KI ändert Temperaturen, Rückzug, Material oder Start-G-Code selbst, listet jede Änderung mit **Rückgängig** und slict neu. Werte außerhalb des erlaubten Bereichs werden abgelehnt, nie stillschweigend gekappt.
+- 🧠 **Deine KI, deine Wahl.** Was du in ScriptX gewählt hast: **Claude** (mit Claude Code) oder **ChatGPT** (mit Codex) über dein vorhandenes Abo, oder ganz lokal mit **Ollama** oder **Apple Intelligence** – dann verlässt nichts deinen Mac.
+- 🔁 **Ein Projekt, zwei Geräte.** Teil auf dem iPad anfangen, am Mac mit der KI verfeinern, vom iPad aus drucken. Ohne ScriptX bleibt alles wie gewohnt.
 
-### 2. ScriptSCAD laden
-1. Auf dem iPad das [**neueste Release**](../../releases/latest) öffnen und **`ScriptSCAD-<Version>.zip`** antippen → **Laden**.
-2. Die App **Dateien** → **Downloads** öffnen und die ZIP antippen. Es entsteht ein Ordner `ScriptSCAD-<Version>`.
+![ScriptSCAD Studio in ScriptX auf dem Mac: Die KI hat eine Trennwand eingefügt, die Vorschau zeigt das Ergebnis mit Übernehmen und Verwerfen](docs/images/mac-studio-ai.png)
 
-### 3. Dateien nach Scriptable bewegen
-1. Den Ordner `ScriptSCAD-<Version>` öffnen.
-2. **`ScriptSCAD Studio.js`**, **`ScriptSCAD Slicer.js`** und den Ordner **`ScriptSCAD`** auswählen (oben rechts **Auswählen**).
-3. **Bewegen** antippen und **iCloud Drive › Scriptable** wählen.
-4. Empfohlen für die Offline-Nutzung: Ordner **Scriptable** lange drücken → **Geladen lassen**.
+![ScriptSCAD Slicer in ScriptX: Die KI hat Rückzug und Düsentemperatur geändert, listet beide Änderungen mit Rückgängig und hat neu geslict](docs/images/mac-slicer-ai.png)
 
-✅ **ScriptSCAD Studio** und **ScriptSCAD Slicer** erscheinen jetzt in Scriptable.
+<div align="center"><sub>Oben: Studio und Slicer in ScriptX auf dem Mac, jeweils mit eigenem KI-Reiter.</sub></div>
 
-### 4. Starten
-In Scriptable **ScriptSCAD Studio** antippen. Der erste Start dauert ein paar Sekunden, weil OpenSCAD lädt. *Beispiel: Kiste* öffnen, einen Regler ziehen – fertig.
-Den Slicer startest du in Scriptable (**ScriptSCAD Slicer**) oder in Studio mit **Im Slicer öffnen**.
+## Installieren
 
-### 5. Optional: KI-Kurzbefehl
-1. **`ScriptSCAD KI.shortcut`** antippen (im Release-Ordner oder [hier](shortcut/ScriptSCAD%20KI.shortcut)) → **Kurzbefehl hinzufügen**. Der Name muss genau **ScriptSCAD KI** bleiben.
-2. In Studio den Reiter **KI** öffnen, eine KI wählen und **An KI senden** antippen. Beim ersten Mal fragt iOS nach Zugriff auf den Scriptable-Ordner und die KI-App → **Erlauben**.
+### Auf iPad oder iPhone (etwa 5 Minuten)
 
-| KI | Hinweis |
+1. [**Scriptable**](https://apps.apple.com/app/scriptable/id1405459188) (kostenlos) installieren und einmal öffnen, damit sein Ordner in iCloud Drive entsteht.
+2. Auf dem iPad das [**neueste Release**](https://github.com/DarthQuintus/ScriptSCAD-Suite/releases/latest) öffnen und **`ScriptSCAD-<Version>.zip`** laden. In der App **Dateien** unter *Downloads* auf die ZIP tippen, sie wird entpackt.
+3. Im Ordner `ScriptSCAD-<Version>` **`ScriptSCAD Studio.js`**, **`ScriptSCAD Slicer.js`** und den Ordner **`ScriptSCAD`** auswählen, **Bewegen** tippen und **iCloud Drive › Scriptable** wählen.
+4. Empfohlen für offline: Ordner **Scriptable** lange drücken › **Geladen lassen**.
+5. Scriptable öffnen und **ScriptSCAD Studio** antippen. Der erste Start dauert ein paar Sekunden, während OpenSCAD lädt. *Beispiel: Box* öffnen, einen Wert ändern – fertig.
+
+Den Slicer startest du in Scriptable (**ScriptSCAD Slicer**) oder im Studio mit **Slicer**.
+
+> 💡 **Tipp:** Leg die Scripts auf den Home-Bildschirm: In der Kurzbefehle-App einen Kurzbefehl mit *Scriptable › Skript ausführen* anlegen und *Zum Home-Bildschirm* wählen.
+
+### Auf dem Mac
+
+1. ScriptSCAD wie oben auf dem iPad installieren – oder dieselben Dateien am Mac in den Scriptable-Ordner in iCloud Drive kopieren.
+2. [**ScriptX installieren**](https://github.com/DarthQuintus/ScriptX/blob/main/README.de.md#installieren). Es findet den Scriptable-Ordner von selbst, *ScriptSCAD Studio* und *ScriptSCAD Slicer* erscheinen als Kacheln.
+3. Für den KI-Chat in ScriptX einen Anbieter wählen (Einstellungen › KI). Studio und Slicer nehmen ihn unter **Wie in ScriptX**, oder du wählst im KI-Reiter einen anderen.
+
+### KI auf dem iPad (optional)
+
+Auf dem iPad läuft die KI-Anfrage über einen Apple-Kurzbefehl mit den KI-Apps, die du schon benutzt.
+
+1. **`ScriptSCAD KI.shortcut`** antippen (im Release-Ordner oder [hier](shortcut/ScriptSCAD%20KI.shortcut)) › **Kurzbefehl hinzufügen**. Den Namen **ScriptSCAD KI** genau so lassen.
+2. Im Studio den Reiter **KI** öffnen, eine KI wählen und **An KI senden** tippen. Beim ersten Mal fragt iOS nach Zugriff auf den Scriptable-Ordner und die KI-App › **Erlauben**.
+
+| KI | Hinweise |
 |---|---|
 | Apple Intelligence (Private Cloud) | Braucht ein Gerät mit Apple Intelligence. |
 | ChatGPT über Apple Intelligence | Braucht Apple Intelligence mit ChatGPT-Erweiterung. |
 | ChatGPT-App | Braucht die ChatGPT-App und ein Konto. |
-| Claude-App | Braucht die Claude-App. Sie gibt lange Antworten nicht an Kurzbefehle zurück; du kopierst die Antwort und Studio übernimmt sie aus der Zwischenablage (Studio zeigt, wie). |
+| Claude-App | Braucht die Claude-App. Sie gibt lange Antworten nicht an Kurzbefehle zurück; du kopierst die Antwort, und Studio holt sie aus der Zwischenablage (Studio zeigt, wie). |
 
-> 💡 **Tipp:** Skripte auf den Home-Bildschirm legen: in der Kurzbefehle-App einen Kurzbefehl mit der Aktion *Scriptable › Skript ausführen* anlegen und *Zum Home-Bildschirm* wählen.
+**Updates:** In Studio oder Slicer **Einstellungen › Nach Updates suchen**. Gibt es eine neue Version, wird sie erst geladen, wenn du *Laden* tippst, und Studio
+zeigt die drei Schritte: entpacken, Ordner **`ScriptSCAD/app`** ersetzen, Scriptable neu starten. Projekte, Einstellungen, Drucker und Profile bleiben unberührt.
 
----
+## Alle Funktionen
 
-## Updates
+<details>
+<summary><b>ScriptSCAD Studio</b></summary>
 
-In Studio: **Einstellungen › Nach Updates suchen**. Gibt es eine neue Version, lädt Studio sie nach *ScriptSCAD/updates* (nur wenn du *Herunterladen* antippst) und zeigt die drei Schritte: entpacken, den Ordner **`ScriptSCAD/app`** ersetzen, Scriptable neu starten.
-Deine Projekte, Einstellungen, Drucker und Profile bleiben unberührt – sie liegen außerhalb von `app`.
+- Code-Editor mit Syntaxfarben, Autovervollständigung (OpenSCAD, eigene Module, BOSL2/MCAD) und Tastaturkürzeln
+- Schnelle 3D-Ansicht (drehen und zoomen mit den Fingern), Schnittansicht, Farben aus `color()`
+- **Reiter Baum:** das Modell als Feature-Baum mit Parametern, Teilen, Gruppen und Modulen; die Auswahl folgt zwischen Baum, 3D-Ansicht und Code-Cursor
+- Ziehen und Ablegen im Baum: abziehen, vereinigen, umsortieren; **+ Form**, Duplizieren, Löschen, Bohrung, lineare und kreisförmige Muster, Gruppe auflösen, Zum Modul
+- Teile ein-, ausblenden und hervorheben (`*` `!` `#` `%`) und umbenennen (`// @name`) – alles im Code
+- Parameter-Regler für die Variablen am Dateianfang, mit Vorlagen; Objekt-Editor für Lage, Drehung, Größe, Fasen und Rundungen
+- Projekte mit Versionen (rückgängig, vergleichen, wiederherstellen) und Papierkorb
+- **KI:** Änderung beschreiben, Skizze, Foto, Dateien oder die 3D-Ansicht anhängen, Vorschlag nebeneinander prüfen; Renderfehler kann die KI reparieren
+- Eingebaute Bibliothek für Gewinde, Muttern, Schrauben, Fasen und Rundungen, dazu **BOSL2**, **MCAD** und **NopSCADlib**; Schriften für `text()`
+- STL/OBJ/3MF/SVG/DXF als Teile importieren (`import()`) – z. B. um ein geladenes Modell mit einer Bohrung zu versehen
+- Export als **STL**, **3MF mit Farben** oder **eine STL je Körper**; mit einem Tipp im Slicer öffnen
+- Deutsch und Englisch, hell und dunkel, iPad, iPhone und Mac (ScriptX)
 
----
+</details>
+
+<details>
+<summary><b>ScriptSCAD Slicer</b></summary>
+
+- **CuraEngine** (die Slicing-Engine von UltiMaker Cura), lokal
+- **654 Drucker** aus den Bibliotheken von OrcaSlicer und Cura, dazu eigene Drucker mit Start-/End-G-Code
+- **Bambu Lab** A1, A1 mini, P1P, P1S, X1, X1 Carbon, X1E, A2L, P2S, H2S: originaler Start-Code, Export als **`.gcode.3mf`** zum Drucken von der microSD-Karte
+- **131 Druckeinstellungen** in Abschnitten (Material, Kühlung, Qualität, Wände, Füllung, Geschwindigkeit, Rückzug, Stützen, Haftung, Brücken, Experte: Naht, Bügeln, Vasen-Modus, raue Oberfläche …); die wichtigen direkt, der Rest zugeklappt
+- Einstellungen aus G-Code von Cura, PrusaSlicer/SuperSlicer, Bambu Studio/OrcaSlicer oder Simplify3D übernehmen; eigene Profile sichern
+- Mit leerer Druckplatte oder einem Modell beginnen; mehrere Objekte je Platte: verschieben, drehen, skalieren, auf eine Fläche legen, anordnen; Netze werden automatisch repariert
+- **Rückgängig/Wiederholen** für Platte und Einstellungen, **Versionen** jeder Platte
+- Vorschau in 3D, je Schicht und als G-Code, mit Zeitregler und Abspielen; Druckzeit und Filamentverbrauch
+- G-Code teilen, sichern oder an **OctoPrint**, **Klipper (Moonraker)** oder **PrusaLink** schicken
+- **KI-Reiter auf dem Mac** (ScriptX): Druckprobleme im Chat lösen, die KI ändert Einstellungen, Objekte und G-Code mit Rückgängig
+
+</details>
 
 ## Probleme?
 
 | Was du siehst | Lösung |
 |---|---|
-| „Datei fehlt … app/main.js“ | Der Ordner `ScriptSCAD` ist unvollständig oder liegt nicht direkt in *iCloud Drive › Scriptable*. Noch einmal kopieren (Schritt 3). |
-| Erster Start langsam oder hängt | Dateien werden evtl. noch aus iCloud geladen. Scriptable-Ordner auf **Geladen lassen** stellen und neu starten. |
-| Die KI tut nichts | Prüfen, ob der Kurzbefehl genau **ScriptSCAD KI** heißt und seine Zugriffsfragen erlaubt wurden. Die KI *Test* prüft den Ablauf ohne echte KI. |
-| Die KI-Antwort lässt sich nicht übernehmen | *Von KI reparieren lassen* antippen oder den Wunsch anders formulieren. Manche KIs schreiben OpenSCAD zuverlässiger als andere – eine andere probieren. |
-| `text()` sieht falsch aus | Der Ordner `ScriptSCAD/fonts` fehlt. |
-| Etwas anderes | Studio und Slicer haben ein **Protokoll** (Blatt-Symbol oben rechts). [Issue anlegen](../../issues) und Protokoll oder Bildschirmfoto anhängen. |
-
----
+| „Datei fehlt … app/main.js“ | Der Ordner `ScriptSCAD` ist unvollständig oder liegt nicht direkt in *iCloud Drive › Scriptable*. Noch einmal kopieren. |
+| Erster Start ist langsam oder hängt | Dateien werden evtl. noch aus iCloud geladen. Scriptable-Ordner auf **Geladen lassen** stellen und neu starten. |
+| Die KI tut nichts (iPad) | Prüfen, ob der Kurzbefehl genau **ScriptSCAD KI** heißt und du seine Zugriffe erlaubt hast. Der Agent *Test* prüft den Ablauf ohne KI. |
+| Kein KI-Reiter oder „nicht bereit“ (Mac) | Anbieter in ScriptX prüfen (Einstellungen › KI): Claude Code oder Codex müssen installiert und angemeldet sein, Ollama muss laufen. |
+| Die KI-Antwort lässt sich nicht übernehmen | *Von KI reparieren lassen* tippen oder den Wunsch anders formulieren. Manche KIs schreiben zuverlässiger OpenSCAD als andere – probier eine andere. |
+| Etwas anderes | Studio und Slicer haben ein **Protokoll** (Seiten-Symbol oben rechts). [Issue anlegen](https://github.com/DarthQuintus/ScriptSCAD-Suite/issues) und es oder einen Screenshot anhängen. |
 
 ## Gut zu wissen
 
-- **Vor dem Druck prüfen.** Der Slicer ist neu. Schau dir die Schichtvorschau an und bleib bei den ersten Drucken in der Nähe – besonders mit einem neuen Drucker oder Profil.
+- **Vor dem Drucken prüfen.** Schau dir die Schichtvorschau an und bleib bei den ersten Drucken in der Nähe, besonders mit einem neuen Drucker oder Profil.
+- **Bambu Lab:** Drucken geht nur über die microSD-Karte (LAN-/Cloud-Upload ist aus Scriptable nicht möglich). Modelle mit zwei Düsen (H2D, H2C, X2D) werden nicht unterstützt. Rückmeldungen von Bambu-Besitzern sind sehr willkommen.
+- **Lokale KI auf dem Mac** (Ollama, Apple Intelligence) eignet sich gut für Kleines wie „Bohrung auf 6 mm“. Für größere Umbauten schreiben Claude oder ChatGPT zuverlässigeres OpenSCAD.
 - Dasselbe Projekt nicht gleichzeitig auf zwei Geräten bearbeiten (iCloud-Konflikte).
-- Nur die KI-Anfrage braucht Internet. Welche Daten an welchen KI-Anbieter gehen, regeln dessen App und Bedingungen.
+- **Für Entwickler:** wie Scripts, WebView, OpenSCAD und CuraEngine als WebAssembly, Kurzbefehl und ScriptX zusammenspielen und wie man alles aus den Quellen baut: [docs/TECHNICAL.md](docs/TECHNICAL.md) (Englisch).
 
 ## Datenschutz
 
-Dieses Projekt hat keine Server und kein Tracking. Modelle, Einstellungen und Protokolle sind Dateien in deinem iCloud Drive.
-Nur wenn du **An KI senden** antippst, wird der Prompt (dein Wunsch, der aktuelle Code und die gewählten Anhänge) über den Kurzbefehl an die gewählte KI übergeben.
-Die optionale Update-Prüfung liest eine kleine Datei von GitHub – nur, wenn du den Knopf antippst.
-Der Button **Spenden** öffnet nur die Ko-fi-Seite in Safari; die App selbst lädt nichts von Ko-fi.
+In diesem Projekt gibt es keine Server und kein Tracking. Modelle, Einstellungen und Protokolle sind Dateien in deinem iCloud Drive.
+
+- **iPad:** Erst wenn du **An KI senden** tippst, geht der Auftrag (dein Wunsch, der aktuelle Code und die gewählten Anhänge) über den Kurzbefehl an die gewählte KI.
+- **Mac:** Der Chat schickt deinen Wunsch, den Code bzw. die Slicer-Einstellungen und die gewählten Bilder über ScriptX an den gewählten Anbieter. Mit Ollama oder Apple Intelligence bleibt alles auf deinem Mac.
+- Die optionale Update-Prüfung liest eine kleine Datei von GitHub, nur wenn du den Knopf tippst. Der Knopf **Spenden** öffnet nur die Ko-fi-Seite in Safari.
 
 ## ScriptSCAD unterstützen
 
@@ -148,13 +171,13 @@ ScriptSCAD ist kostenlos und bleibt es – kein Abo, keine Werbung. Wenn es dir 
 
 [![Auf Ko-fi unterstützen](https://img.shields.io/badge/Ko--fi-ScriptSCAD%20unterst%C3%BCtzen-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/darthquintus)
 
-Auch in beiden Apps möglich: **Einstellungen › ScriptSCAD unterstützen**.
+Spenden geht auch aus beiden Apps: **Einstellungen › ScriptSCAD unterstützen**.
 
 ## Lizenz
 
-ScriptSCAD Studio, ScriptSCAD Slicer und der Kurzbefehl sind freie Software unter der **[GNU General Public License v3.0 oder neuer](LICENSE)**. © 2026 Anton Angierski. Das Programm wird **ohne Gewährleistung** bereitgestellt.
+ScriptSCAD Studio, ScriptSCAD Slicer und der Kurzbefehl sind freie Software unter der **[GNU General Public License v3.0 oder später](LICENSE)**. © 2026 Anton Angierski. Dieses Programm kommt **ohne jede Gewährleistung**.
 
-Enthaltene Open-Source-Bestandteile (vollständige Texte in [`Scriptable/ScriptSCAD/licenses`](Scriptable/ScriptSCAD/licenses), außerdem in beiden Apps unter **Einstellungen › Über & Lizenzen**):
+ScriptSCAD enthält diese Open-Source-Bestandteile (volle Texte in [`Scriptable/ScriptSCAD/licenses`](Scriptable/ScriptSCAD/licenses), auch in beiden Apps unter **Einstellungen › Über & Lizenzen**):
 
 | Bestandteil | Lizenz | Verwendet in |
 |---|---|---|
@@ -169,10 +192,8 @@ Enthaltene Open-Source-Bestandteile (vollständige Texte in [`Scriptable/ScriptS
 | [NopSCADlib](https://github.com/nophead/NopSCADlib) | GPL-3.0 | Studio |
 | Schriften Liberation, Noto Sans, Space Grotesk, JetBrains Mono | SIL OFL 1.1 | beide |
 
-Quellen und Bauskripte aller erzeugten Dateien liegen in [`source/`](source). Details: [docs/TECHNICAL.md](docs/TECHNICAL.md#licenses-and-source-code) (englisch).
-
-Unabhängiges Projekt, nicht verbunden mit dem OpenSCAD-Projekt, UltiMaker, Bambu Lab, OrcaSlicer, Apple, OpenAI, Anthropic oder dem Entwickler von Scriptable. Alle Marken gehören ihren Inhabern.
+Quellen und Bauskripte aller erzeugten Dateien liegen in [`source/`](source). Details: [docs/TECHNICAL.md](docs/TECHNICAL.md#licenses-and-source-code).
 
 ---
 
-**Für Entwickler:** Zusammenspiel von Skripten, WebView, OpenSCAD/CuraEngine als WebAssembly und KI-Kurzbefehl, Ordneraufbau und Neubau aus den Quellen: [**docs/TECHNICAL.md**](docs/TECHNICAL.md)
+<sub>ScriptSCAD ist ein unabhängiges Projekt und steht in keiner Verbindung zum OpenSCAD-Projekt, zu UltiMaker, Bambu Lab, Apple, OpenAI, Anthropic oder dem Entwickler von Scriptable. Alle Marken gehören ihren Inhabern. Danke an Simon B. Støvring für Scriptable und an die OpenSCAD- und Cura-Community.</sub>

@@ -1,5 +1,5 @@
 {
- "version": "10q.2",
- "zip": "https://github.com/DarthQuintus/ScriptSCAD-Suite/releases/download/v10q.2/ScriptSCAD-10q.2-update.zip",
- "notes": "Neuer Reiter „Baum“: Modell als Feature-Baum ansehen, ein-/ausblenden, umbenennen; Teile ziehen und ablegen (abziehen, vereinigen, umsortieren), + Form, Duplizieren, Löschen, Bohrung, Muster, Gruppe auflösen, Zum Modul. / New “Tree” tab: view the model as a feature tree, show/hide, rename; drag and drop parts (subtract, union, reorder), + Shape, duplicate, delete, hole, pattern, ungroup, to module."
+ "version": "10s.1",
+ "zip": "https://github.com/DarthQuintus/ScriptSCAD-Suite/releases/download/v10s.1/ScriptSCAD-10s.1-update.zip",
+ "notes": "KI-Chat auf dem Mac mit ScriptX (Claude, ChatGPT, Ollama, Apple Intelligence) in Studio und Slicer; Slicer mit 131 Einstellungen, ↶ ↷ und Versionen; überarbeitete Oberfläche für iPad und iPhone. / AI chat on the Mac with ScriptX (Claude, ChatGPT, Ollama, Apple Intelligence) in Studio and Slicer; slicer with 131 settings, undo/redo and versions; refined interface for iPad and iPhone."
 }

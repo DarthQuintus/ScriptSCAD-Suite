@@ -50,12 +50,19 @@
     return Object.keys(kv).length ? kv : null;
   }
 
+  // 10r: Lüfter in den ersten Schichten („aus für n Schichten“, „voll ab Schicht m“)
+  function fanLayers(v, off, full) { if (off == null && full == null) return; if (off > 0) v.fanFirst = 0; put(v, 'fanFullLayer', Math.max(1, (off || 0) + 1, full || 0)); }
+  const abs = (x) => (x == null || /%/.test(first(x)) ? null : num(x)); // nur feste Werte, keine Prozente
   function fromOrca(kv, r) {
     const v = r.values, p = r.printer;
     put(v, 'nozzleTemp', num(kv.nozzle_temperature)); put(v, 'nozzleTemp0', num(kv.nozzle_temperature_initial_layer));
     const bedKey = ['hot_plate_temp', 'textured_plate_temp', 'eng_plate_temp', 'cool_plate_temp', 'bed_temperature'].find((k) => num(kv[k]) > 0);
     if (bedKey) { put(v, 'bedTemp', num(kv[bedKey])); put(v, 'bedTemp0', num(kv[bedKey + '_initial_layer']) != null ? num(kv[bedKey + '_initial_layer']) : num(kv[bedKey])); }
     put(v, 'fanMax', num(kv.fan_max_speed)); put(v, 'fanMin', num(kv.fan_min_speed));
+    fanLayers(v, num(kv.close_fan_the_first_x_layers), num(kv.full_fan_speed_layer));
+    put(v, 'minLayerTime', num(kv.slow_down_layer_time)); put(v, 'fanMaxTime', num(kv.fan_cooling_layer_time)); put(v, 'minSpeed', num(kv.slow_down_min_speed));
+    if (num(kv.filament_flow_ratio) > 0) v.flow = Math.round(num(kv.filament_flow_ratio) * 100);
+    put(v, 'retractMinTravel', num(kv.retraction_minimum_travel)); put(v, 'primeSpeed', num(kv.deretraction_speed)); put(v, 'speedTopBottom', abs(kv.top_surface_speed)); put(v, 'elephantFoot', num(kv.elefant_foot_compensation));
     put(v, 'layerHeight', num(kv.layer_height)); put(v, 'layerHeight0', num(kv.initial_layer_print_height));
     if (!/%/.test(first(kv.line_width)) && num(kv.line_width) > 0) put(v, 'lineWidth', num(kv.line_width));
     put(v, 'walls', num(kv.wall_loops)); put(v, 'topLayers', num(kv.top_shell_layers)); put(v, 'bottomLayers', num(kv.bottom_shell_layers));
@@ -84,6 +91,10 @@
     put(v, 'nozzleTemp', num(kv.temperature)); put(v, 'nozzleTemp0', num(kv.first_layer_temperature));
     put(v, 'bedTemp', num(kv.bed_temperature)); put(v, 'bedTemp0', num(kv.first_layer_bed_temperature));
     put(v, 'fanMax', num(kv.max_fan_speed)); put(v, 'fanMin', num(kv.min_fan_speed));
+    fanLayers(v, num(kv.disable_fan_first_layers), num(kv.full_fan_speed_layer));
+    put(v, 'minLayerTime', num(kv.slowdown_below_layer_time)); put(v, 'fanMaxTime', num(kv.fan_below_layer_time)); put(v, 'minSpeed', num(kv.min_print_speed));
+    if (num(kv.extrusion_multiplier) > 0) v.flow = Math.round(num(kv.extrusion_multiplier) * 100);
+    put(v, 'retractMinTravel', num(kv.retract_before_travel)); put(v, 'primeSpeed', num(kv.deretract_speed)); put(v, 'speedTopBottom', abs(kv.top_solid_infill_speed)); put(v, 'elephantFoot', num(kv.elefant_foot_compensation));
     put(v, 'layerHeight', num(kv.layer_height));
     if (!/%/.test(first(kv.first_layer_height))) put(v, 'layerHeight0', num(kv.first_layer_height));
     if (!/%/.test(first(kv.extrusion_width)) && num(kv.extrusion_width) > 0) put(v, 'lineWidth', num(kv.extrusion_width));
@@ -141,7 +152,10 @@
     put(v, 'brimWidth', num(kv.brim_width));
     put(v, 'nozzleTemp', num(kv.material_print_temperature)); put(v, 'nozzleTemp0', num(kv.material_print_temperature_layer_0));
     put(v, 'bedTemp', num(kv.material_bed_temperature)); put(v, 'bedTemp0', num(kv.material_bed_temperature_layer_0));
-    put(v, 'fanMax', num(kv.cool_fan_speed));
+    put(v, 'fanMax', num(kv.cool_fan_speed)); put(v, 'fanFirst', num(kv.cool_fan_speed_0));
+    put(v, 'fanFullLayer', num(kv.cool_fan_full_layer));
+    put(v, 'minLayerTime', num(kv.cool_min_layer_time)); put(v, 'fanMaxTime', num(kv.cool_min_layer_time_fan_speed_max)); put(v, 'minSpeed', num(kv.cool_min_speed));
+    put(v, 'flow', num(kv.material_flow)); put(v, 'retractMinTravel', num(kv.retraction_min_travel)); put(v, 'primeSpeed', num(kv.retraction_prime_speed));
     const head = text.slice(0, 4000);
     const lh = /^;Layer height:\s*([\d.]+)/m.exec(head);
     if (lh && v.layerHeight == null) v.layerHeight = parseFloat(lh[1]);

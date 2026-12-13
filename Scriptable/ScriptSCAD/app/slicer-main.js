@@ -7,7 +7,7 @@
 // 9e: Druckplatte mit mehreren Objekten; STL aus der Dateien-App (Kopie in slicer/stl/).
 // 9a: STL aus Studio (projects/<id>/export/*.stl) mit CuraEngine slicen, G-Code speichern/teilen. 9b: Studio-Layout, 3D-Vorschau, Zeitachse.
 
-const VERSION = '10q.2'; // bei jeder Lieferung erhöhen
+const VERSION = '10s.1'; // bei jeder Lieferung erhöhen
 const CHUNK = 262144;
 const GCODE_CHUNK = 524288;
 const LOG_MAX_LINES = 600;
@@ -435,6 +435,28 @@ async function handle(wv, a, isClosed) {
       step('Einstellungen (gemeinsam): Sprache ' + (st.lang || 'automatisch → ' + LANG) + ', Darstellung ' + (st.theme || 'system'));
       return;
     }
+    case 'saveVersion': saveVersion(JSON.parse(a.data)); return; // Versionen (wie Studio)
+    case 'listVersions': await run(wv, 'App.versions(' + js(js({ list: await listVersions(a.pid, a.plateName) })) + ')', false, 10000, 'Versionen'); return;
+    case 'readVersion': {
+      const f = versionFile(a.file);
+      if (!f) throw new Error('Version nicht gefunden: ' + a.file);
+      const d = JSON.parse(await readText(f));
+      d.file = fm.fileName(f, true);
+      step('Version wiederhergestellt: ' + rel(f));
+      await run(wv, 'App.versionData(' + js(js(d)) + ')', false, 10000, 'Version');
+      return;
+    }
+    case 'kiAsk': kiAsk(wv, a); return; // nicht abwarten: läuft neben der Abfrageschleife (Speichern und Stopp gehen weiter)
+    case 'kiStop': kiStop(a.ask); return;
+    case 'kiReset': if (!kiRun) kiChat = null; return;
+    case 'kiPickImage': await kiPickImage(wv); return;
+    case 'kiDropFile': delete kiFiles[a.id]; return;
+    case 'kiCopy': Pasteboard.copy(String(a.text || '')); return;
+    case 'kiProvider': {
+      const st = readSettings(); // gemeinsam mit Studio (dort ebenfalls aiAgentMac)
+      if (/^[a-z-]{1,20}$/.test(String(a.id))) { st.aiAgentMac = String(a.id); fm.writeString(settingsFile, JSON.stringify(st, null, 1)); }
+      return;
+    }
     case 'log': step('Seite: ' + a.msg); return;
     default: step('Unbekannte Aktion: ' + js(a));
   }
@@ -498,6 +520,147 @@ async function netSend(net, path, print) {
   } else throw new Error('unbekannte Verbindung');
   return name;
 }
+// ---------- Versionen (wie Studio) ----------
+// Stand von Einstellungen + Druckplatte, gesichert beim Slicen, vor KI-Änderungen und vor dem Wiederherstellen.
+// Ablage: ScriptSCAD/slicer/versionen/<Platte>/v_JJJJMMTT-HHMMSS.json; je Platte höchstens settings.json → historyMax (wie Studio, Standard 20).
+const versionsDir = fm.joinPath(slicerDir, 'versionen');
+const versionKey = (pid, name) => (pid ? safeFileName(pid) : 'ohne-' + safeFileName(name || 'Platte'));
+function versionMax() { const n = Math.round(+readSettings().historyMax); return n >= 5 && n <= 100 ? n : 20; }
+function versionFile(file) {
+  const m = /^([^/\\]+)\/(v_\d{8}-\d{6}(?:-\d+)?\.json)$/.exec(String(file || ''));
+  const f = m ? fm.joinPath(fm.joinPath(versionsDir, m[1]), m[2]) : null;
+  return f && exists(f) ? f : null;
+}
+function saveVersion(d) {
+  const dir = fm.joinPath(versionsDir, versionKey(d.pid, d.plateName));
+  if (!exists(dir)) fm.createDirectory(dir, true);
+  const t = new Date();
+  const p2 = (n) => String(n).padStart(2, '0');
+  let name = 'v_' + t.getFullYear() + p2(t.getMonth() + 1) + p2(t.getDate()) + '-' + p2(t.getHours()) + p2(t.getMinutes()) + p2(t.getSeconds());
+  const base = name;
+  for (let k = 2; exists(fm.joinPath(dir, name + '.json')); k++) name = base + '-' + k;
+  fm.writeString(fm.joinPath(dir, name + '.json'), JSON.stringify(d));
+  const old = fm.listContents(dir).filter((f) => /^v_.*\.json$/.test(f)).sort();
+  for (const f of old.slice(0, Math.max(0, old.length - versionMax()))) fm.remove(fm.joinPath(dir, f));
+  step('Version gesichert (' + (d.reason || '?') + '): ' + rel(fm.joinPath(dir, name + '.json')));
+}
+async function listVersions(pid, plateName) {
+  const key = versionKey(pid, plateName);
+  const dir = fm.joinPath(versionsDir, key);
+  if (!exists(dir)) return [];
+  const out = [];
+  for (const f of fm.listContents(dir).filter((x) => /^v_.*\.json$/.test(x)).sort().reverse()) {
+    try {
+      const d = JSON.parse(await readText(fm.joinPath(dir, f)));
+      out.push({ file: key + '/' + f, reason: d.reason || '', material: d.set && d.set.material, objects: (d.objects || []).length, info: d.info || null });
+    } catch (e) { step('Version nicht lesbar: ' + f + ' – ' + e); }
+  }
+  return out;
+}
+
+// ---------- KI in ScriptX (Mac) ----------
+// ScriptX (Scriptable-kompatible Laufzeit auf dem Mac) hat die Klasse AI: Anfragen über das Abo (z. B. Claude Code), ohne Kurzbefehl.
+// Die Oberfläche (Reiter „KI“) steht in slicer-ki.js und wird nur hier geladen; in Scriptable gibt es den Reiter nicht.
+// Den Stand des Slicers baut die Seite in den Text ein; hier wird nur gefragt, gestreamt und gestoppt.
+const KI = typeof ScriptX !== 'undefined' && typeof AI !== 'undefined' && typeof ScriptX.supports === 'function' && ScriptX.supports('ai');
+let kiChat = null; // laufendes Gespräch { provider, ai }
+let kiRun = null; // laufende Anfrage { ask, text, stopped, ai }
+const kiFiles = {}; // angehängte Fotos { id: { name, data } } – bleiben hier, die Seite kennt nur Namen
+let kiFileSeq = 0;
+async function kiInit(wv) {
+  const f = fm.joinPath(appDir, 'slicer-ki.js');
+  const fa = fm.joinPath(appDir, 'ki-anbieter.js');
+  if (!KI || !fm.fileExists(f) || !fm.fileExists(fa)) return;
+  await run(wv, await readText(fa), false, 10000, 'KI-Anbieter');
+  await run(wv, await readText(f), false, 10000, 'KI-Reiter');
+  // providers null = werden noch geprüft
+  await run(wv, 'App.kiInit(' + js(js({ providers: null, agent: readSettings().aiAgentMac || null })) + ')', false, 5000, 'KI-Reiter');
+  step('KI-Reiter für ScriptX ' + ScriptX.version);
+  // Zustand der Anbieter dauert (startet deren Programm) → nachreichen, ohne den Start aufzuhalten
+  AI.providers().then((list) => {
+    step('KI-Anbieter: ' + list.map((p) => p.id + (p.preferred ? ' (gewählt)' : '') + (p.available ? ' bereit' : ' – ' + p.reason)).join(', '));
+    return kiCall(wv, 'providers', list);
+  }).catch((e) => {
+    step('KI-Anbieter nicht abfragbar: ' + e);
+    return kiCall(wv, 'providers', []); // Auswahl nicht ewig „wird geprüft“; „Wie in ScriptX“ geht trotzdem
+  }).catch((e) => step('KI-Anbieter nicht übergeben: ' + e));
+}
+function kiCall(wv, name, data) { return run(wv, 'App.ki(' + js(name) + ',' + js(js(data)) + ')', false, 10000, 'KI ' + name); }
+async function kiPickImage(wv) {
+  let paths = [];
+  try { paths = await DocumentPicker.open(['public.jpeg', 'public.png']); } catch (e) { return; } // abgebrochen
+  for (const p of paths.slice(0, 4)) {
+    const name = fm.fileName(p, true);
+    try {
+      const data = Data.fromFile(p);
+      if (!data || !Image.fromData(data)) throw new Error('kein Bild');
+      const id = 'f' + (++kiFileSeq);
+      kiFiles[id] = { name, data };
+      step('KI-Foto angehängt: ' + name + ' (' + Math.round(data.getBytes().length / 1024) + ' KB)');
+      await kiCall(wv, 'file', { id, name });
+    } catch (e) {
+      step('KI-Foto nicht lesbar: ' + name + ' – ' + e);
+      await kiCall(wv, 'file', { error: fmt(T.kiNoImage, { name }) });
+    }
+  }
+}
+async function kiStream(wv, me) {
+  let sent = '';
+  while (kiRun === me) {
+    await sleep(200);
+    if (kiRun !== me || me.text === sent) continue;
+    sent = me.text;
+    try { await kiCall(wv, 'delta', { ask: me.ask, text: sent }); } catch (e) { /* nächste Runde */ }
+  }
+}
+function kiStop(ask) {
+  if (!kiRun || (ask != null && kiRun.ask !== ask)) return;
+  kiRun.stopped = true;
+  if (kiRun.ai) kiRun.ai.cancel();
+}
+// Test ohne KI: Antwort kommt in Stücken, lässt sich stoppen
+async function kiTest(me) {
+  const answer = T.kiTestAnswer;
+  for (let i = 0; i < answer.length && !me.stopped; i += 30) { me.text = answer.slice(0, i + 30); await sleep(60); }
+  return answer;
+}
+// Wird nicht abgewartet und schlägt nie fehl (Fehler gehen an den Chat)
+async function kiAsk(wv, a) {
+  const me = { ask: a.ask, text: '', stopped: false, ai: null };
+  const res = { ask: a.ask, ok: false };
+  try {
+    const images = (a.files || []).map((id) => kiFiles[id]).filter(Boolean);
+    for (const id of a.files || []) delete kiFiles[id];
+    while (kiRun) await sleep(100); // gestoppte Vorgängerin auslaufen lassen
+    kiRun = me;
+    kiStream(wv, me);
+    step('KI an ' + a.provider + ' (' + String(a.prompt).length + ' Zeichen, ' + images.length + ' Fotos)');
+    let answer = '';
+    if (a.provider === 'test') answer = await kiTest(me);
+    else if (!me.stopped) {
+      // „scriptx“ = in ScriptX gewählter Anbieter (new AI() ohne Angabe); Rückfragen bleiben bei dem, der geantwortet hat
+      if (!kiChat || kiChat.provider !== a.provider) kiChat = { provider: a.provider, ai: new AI(a.provider === 'scriptx' ? null : a.provider) };
+      const ai = kiChat.ai;
+      ai.instructions = T.kiRules;
+      ai.onText = (part, all) => { me.text = all; };
+      me.ai = ai;
+      answer = await ai.ask(String(a.prompt), images.map((f) => f.data));
+      res.limits = ai.limits;
+      res.provider = ai.provider;
+    }
+    if (me.stopped) throw Object.assign(new Error('gestoppt'), { code: 'cancelled' });
+    if (!String(answer).trim()) throw new Error(T.kiEmptyAnswer);
+    Object.assign(res, { ok: true, text: String(answer).trim() });
+  } catch (e) {
+    res.cancelled = me.stopped || !!(e && e.code === 'cancelled');
+    res.error = String((e && e.message) || e);
+    res.errCode = e && e.code ? String(e.code) : null;
+  }
+  if (kiRun === me) kiRun = null;
+  step('KI: ' + (res.ok ? 'Antwort mit ' + res.text.length + ' Zeichen' + (res.text.includes('```scriptscad-slicer') ? ' und Änderungen' : '') : res.cancelled ? 'gestoppt' : 'Fehler – ' + res.error));
+  try { await kiCall(wv, 'result', res); } catch (e) { step('KI-Antwort nicht übergeben: ' + e); }
+}
+
 // 9i: aus Studio gestartet → gespeicherte Platte im Studio-Projekt laden, sonst neue Platte mit dessen STL (export/)
 async function openFromStudio(wv, pid) {
   const plate = (await listPlates()).find((p) => p.id === pid);
@@ -559,6 +722,7 @@ try {
   await run(wv, 'App.netKeyState(' + js(!!netKey()) + ')', false, 5000, 'Netzwerk'); // 10m
   await run(wv, 'App.setUserSettings(' + js(userSettings) + ')', false, 10000, 'Einstellungen');
   step('Einstellungen: ' + (userSettings ? 'gespeicherte geladen' : 'Standard'));
+  await kiInit(wv).catch((e) => step('KI-Reiter nicht geladen: ' + e));
   for (const f of ['fdmprinter.def.json', 'fdmextruder.def.json']) {
     await sendBase64(wv, 'def:' + f, Data.fromFile(fm.joinPath(appDir, 'slicer/definitions/' + f)).toBase64String(), isClosed);
   }
@@ -594,6 +758,7 @@ try {
       }
     }
   }
+  kiStop();
   step('Ansicht geschlossen.');
 } catch (e) {
   step('FEHLER: ' + e + (e && e.line ? ' (Zeile ' + e.line + ')' : ''));

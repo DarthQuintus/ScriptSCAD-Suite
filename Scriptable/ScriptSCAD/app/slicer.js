@@ -9,7 +9,7 @@
 // darunter Zeitachse (▶, Zeit-Regler) und Schicht-Regler. Oben: Slicen, G-Code exportieren (Teilen / In Dateien).
 (function () {
   'use strict';
-  const VERSION = '10q.2';
+  const VERSION = '10s.1';
   const $ = (id) => document.getElementById(id);
   const fmt = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && k in v ? v[k] : ''));
   let T = window.SLICER_I18N.de;
@@ -23,7 +23,12 @@
     settings: svg('<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M4.2 7.5l2.1 1.2M17.7 15.3l2.1 1.2M4.2 16.5l2.1-1.2M17.7 8.7l2.1-1.2"/><circle cx="12" cy="12" r="7"/>'), // wie Studio
     undo: svg('<path d="M9 7 4.5 11.5 9 16M5 11.5h9a5 5 0 0 1 0 10h-2"/>'),
     redo: svg('<path d="M15 7l4.5 4.5L15 16M19 11.5h-9a5 5 0 0 0 0 10h2"/>'),
+    history: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'), // wie Studio (Versionen)
+    more: svg('<circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/>'), // 10s: Mehr-Menü
+    back: svg('<path d="M14.5 5.5 8 12l6.5 6.5"/>'), // 10s: Zurück (statt Zeichen ‹)
+    trash: svg('<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/>'), // wie Studio
   };
+  let more = null; // 10s: Mehr-Menü (UICommon.moreMenu)
 
   // ---------- Protokoll / Status ----------
   function log(msg) { const el = $('log'); el.textContent += '[' + (performance.now() / 1000).toFixed(2) + '] ' + msg + '\n'; }
@@ -152,25 +157,64 @@
   }
   const selObj = () => plate.objects.find((o) => o.id === selectedId) || null;
   // ---------- Rückgängig / Wiederholen für die Druckplatte (wie Studio ↶ ↷) ----------
+  // Ein Schritt enthält Platte UND Druckeinstellungen (↶ ↷ in der Kopfzeile, ⌘Z / ⇧⌘Z) – auch Änderungen der KI und wiederhergestellte Versionen
   let undoStack = [], redoStack = [], undoKey = null, undoT = 0;
-  const snapshot = () => ({ sel: selectedId, objects: plate.objects.map((o) => Object.assign({}, o, { rot: o.rot.slice(), scale: o.scale.slice() })) });
-  // key: aufeinanderfolgende Änderungen am selben Regler (< 0,8 s Pause) zählen als ein Schritt
-  function pushUndo(key) {
+  let lastSet = null, undoMute = false, undoGroup = false; // Einstellungen vor der letzten Änderung (changed() legt daraus den Schritt an)
+  const curSet = () => (state ? JSON.parse(JSON.stringify({ printer: state.printer, material: state.material, machine: state.machine, values: state.values, gcode: state.gcode || null })) : null);
+  const snapshot = () => ({ sel: selectedId, set: curSet(), objects: plate.objects.map((o) => Object.assign({}, o, { rot: o.rot.slice(), scale: o.scale.slice() })) });
+  const objSig = (list) => JSON.stringify(list.map((o) => [o.id, o.x, o.y, o.rot, o.scale, o.lock]));
+  // key: aufeinanderfolgende Änderungen am selben Regler (< 0,8 s Pause) zählen als ein Schritt; set: Einstellungen vor der Änderung
+  function pushUndo(key, set) {
+    if (undoGroup) return; // innerhalb von undoStep(): ein gemeinsamer Schritt
     const now = performance.now();
     if (key && key === undoKey && now - undoT < 800) { undoT = now; return; }
     undoKey = key || null; undoT = now;
-    undoStack.push(snapshot());
-    if (undoStack.length > 60) undoStack.shift();
+    const snap = snapshot();
+    if (set) snap.set = set;
+    undoStack.push(snap);
+    if (undoStack.length > 80) undoStack.shift();
     redoStack = [];
+    updateUndo();
+  }
+  // Mehrere Änderungen (z. B. eine KI-Antwort: Einstellungen + Objekte) als EIN Rückgängig-Schritt
+  function undoStep(fn) {
+    const before = snapshot();
+    undoGroup = true; undoMute = true;
+    try { return fn(); } finally {
+      undoGroup = false; undoMute = false;
+      lastSet = curSet();
+      if (JSON.stringify(before.set) !== JSON.stringify(lastSet) || objSig(before.objects) !== objSig(plate.objects)) {
+        undoStack.push(before);
+        if (undoStack.length > 80) undoStack.shift();
+        redoStack = []; undoKey = null;
+      }
+      updateUndo();
+    }
+  }
+  function updateUndo() {
+    if ($('btnUndo')) $('btnUndo').disabled = !undoStack.length || busy;
+    if ($('btnRedo')) $('btnRedo').disabled = !redoStack.length || busy;
   }
   function restore(snap) {
+    const objsChanged = objSig(snap.objects) !== objSig(plate.objects);
     plate.objects = snap.objects.map((o) => Object.assign({}, o, { rot: o.rot.slice(), scale: o.scale.slice() }));
     selectedId = plate.objects.some((o) => o.id === snap.sel) ? snap.sel : null;
     undoKey = null;
-    plateChanged();
+    const cur = curSet();
+    if (snap.set && JSON.stringify(snap.set) !== JSON.stringify(cur)) {
+      const machine = snap.set.printer !== cur.printer || JSON.stringify(snap.set.machine) !== JSON.stringify(cur.machine);
+      Object.assign(state, JSON.parse(JSON.stringify(snap.set)));
+      if (!state.gcode) state.gcode = null;
+      undoMute = true;
+      try { changed(true, machine); } finally { undoMute = false; }
+      lastSet = curSet();
+      updatePrinterButtons();
+    }
+    if (objsChanged) plateChanged();
     if (viewer) viewer.setSelected(selectedId);
     refreshPlate(false);
-    if (!hasObjects()) status(T.emptyPlate);
+    if (!hasObjects() && plate.objects.length === 0 && objsChanged) status(T.emptyPlate);
+    updateUndo();
   }
   function undo() { if (busy || !undoStack.length) return; redoStack.push(snapshot()); restore(undoStack.pop()); }
   function redo() { if (busy || !redoStack.length) return; undoStack.push(snapshot()); restore(redoStack.pop()); }
@@ -191,7 +235,7 @@
       const badIdx = chk.findIndex((c) => c.outside || c.tooHigh);
       if (badIdx >= 0) {
         const o = plate.objects[badIdx];
-        const e = new Error(fmt(T.tooBig, { name: o.name, size: o.size.map((v) => v.toFixed(1)).join(' × '), bed: p.bedX + ' × ' + p.bedY + ' × ' + p.bedZ }));
+        const e = new Error(fmt(T.tooBig, { name: o.name, size: o.size.map((v) => dec(v, 1)).join(' × '), bed: p.bedX + ' × ' + p.bedY + ' × ' + p.bedZ }));
         e.user = true; // Hinweis an den Nutzer, kein Programmfehler
         throw e;
       }
@@ -241,6 +285,7 @@
         log('Bambu-Paket: ' + Math.round(b.bytes / 1024) + ' KB, MD5 ' + b.md5 + ', Drucker-Kennung ' + p.bambu.modelId);
       }
       queue(ready);
+      saveVersion('slice');
     } catch (e) {
       if (e.user) { log('Nicht gesliced: ' + e.message); queue({ type: 'log', msg: 'Nicht gesliced: ' + e.message }); } else logError('slice', e);
       progress(0);
@@ -365,7 +410,7 @@
   }
   function gcodeSaved(info) {
     result.saved = info.path;
-    status(fmt(T.sliced, { sec: (result.totalMs / 1000).toFixed(1) }) + ' ' + fmt(T.savedTo, { path: info.path }));
+    status(fmt(T.sliced, { sec: dec(result.totalMs / 1000, 1) }) + ' ' + fmt(T.savedTo, { path: fileName(info.path) })); // 10s: Komma, nur Dateiname
     updateButtons();
   }
 
@@ -377,6 +422,8 @@
     $('btnExport').disabled = !(result && result.saved) || busy;
     $('btnAdd').disabled = busy;
     $('btnSavePlate').disabled = busy || !hasObjects();
+    $('btnHistory').disabled = busy;
+    updateUndo();
   }
   const inProject = () => !$('screenProject').classList.contains('hidden');
   function showScreen(which) {
@@ -414,6 +461,12 @@
     $('navName').textContent = inProject() ? t : '';
   }
   // ---------- 8c wie Studio: Titel in der Scriptable-Leiste (nur Hochformat mit großem Abstand oben) ----------
+  // 10s: auf schmalen Fenstern (iPhone) verdecken Kennzahlen und Legende sonst das Modell → als Leiste zwischen Ansicht und Zeitleiste
+  function placeInfo() {
+    const narrow = window.matchMedia('(max-width: 700px)').matches;
+    const target = narrow ? $('infoStrip') : $('stage');
+    for (const id of ['legend', 'infoBox']) if ($(id).parentNode !== target) target.appendChild($(id));
+  }
   function updateNavMode() {
     const on = window.innerHeight > window.innerWidth && safeTop() >= 60;
     document.body.classList.toggle('navMode', on);
@@ -460,7 +513,10 @@
   }
   function initSplitter() {
     split = UICommon.splitter({ el: $('splitter'), container: $('screenProject'), isTall, current: splitPct, defaults: SPLIT_DEFAULT, minPx: SPLIT_MIN_PX, layout: applyLayout, save: saveSplit });
-    window.addEventListener('resize', () => { applyLayout(); updateNavMode(); });
+    window.addEventListener('resize', () => { applyLayout(); updateNavMode(); placeInfo(); });
+    placeInfo();
+    // 10s: die Leiste unter der Ansicht (iPhone) ändert die Höhe der Ansicht → Schichtbild und 3D neu einpassen
+    if (window.ResizeObserver) { let raf = 0; new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (viewer) viewer.resize(); drawLayer(); }); }).observe($('stage')); }
   }
   let models = [], plates = [];
   const modelTitle = (m) => m.projectName + ' · ' + m.file.replace(/\.(stl|3mf|obj)$/i, '');
@@ -480,8 +536,9 @@
     pl.innerHTML = '';
     for (const p of plates) {
       const li = document.createElement('li');
+      li.appendChild(thumb());
       li.appendChild(listButton(p.name, fmt(T.plateObjects, { n: p.count }) + ' · ' + dateText(p.modified), () => loadPlate(p)));
-      const del = document.createElement('button'); del.className = 'del'; del.textContent = '×'; del.title = T.deletePlate;
+      const del = document.createElement('button'); del.className = 'del tb iconOnly'; del.innerHTML = ICON.trash; del.title = T.deletePlate; del.setAttribute('aria-label', T.deletePlate);
       del.addEventListener('click', async () => { if (await ask({ title: fmt(T.deletePlateQ, { name: p.name }), ok: T.delete, danger: true })) queue({ type: 'deletePlate', id: p.id }); });
       li.appendChild(del);
       pl.appendChild(li);
@@ -497,11 +554,15 @@
     ul.innerHTML = '';
     for (const e of modelEntries()) {
       const li = document.createElement('li');
+      li.appendChild(thumb());
       li.appendChild(listButton(e.title, e.sub, () => newPlate(e.path)));
       ul.appendChild(li);
     }
     $('emptyList').classList.toggle('hidden', models.length > 0);
   }
+  // 10s: Vorschau-Würfel vor jedem Eintrag wie in Studios Projektliste
+  const BRAND_CUBE = '<svg viewBox="30 28 40 44" aria-hidden="true"><polygon points="50,30 68,40.5 50,51 32,40.5" fill="#FF7A4D"/><polygon points="32,40.5 50,51 50,71 32,60.5" fill="#D93A0B"/><polygon points="50,51 68,40.5 68,60.5 50,71" fill="#FF4F1A"/></svg>';
+  function thumb() { const t = document.createElement('span'); t.className = 'thumb'; t.innerHTML = BRAND_CUBE; return t; }
   function modelEntries() {
     return [{ path: 'cube', title: T.testCube, sub: T.testCubeSub }].concat(models.map((m) => ({ path: m.path, title: modelTitle(m), sub: dateText(m.modified) })));
   }
@@ -509,7 +570,8 @@
     stopPlay();
     plate = { name: name || null, pid: null, objects: [] };
     selectedId = null; result = null;
-    undoStack = []; redoStack = []; undoKey = null;
+    undoStack = []; redoStack = []; undoKey = null; updateUndo();
+    lastVersion = null;
     showScreen('slice');
     renderResult();
     refreshPlate(true);
@@ -626,7 +688,7 @@
     const o = plate.objects.find((x) => x.id === selectedId);
     $('objBar').classList.toggle('hidden', !o);
     if (!o) return;
-    $('objInfo').textContent = fmt(T.objInfo, { name: o.name, x: o.size[0].toFixed(1), y: o.size[1].toFixed(1), z: o.size[2].toFixed(1) });
+    $('objInfo').textContent = fmt(T.objInfo, { name: o.name, x: dec(o.size[0], 1), y: dec(o.size[1], 1), z: dec(o.size[2], 1) });
   }
   function removeSelected() {
     if (busy || selectedId == null) return;
@@ -669,6 +731,7 @@
     refreshPlate(false, true);
     return true;
   }
+  const fileName = (p) => String(p || '').split('/').pop(); // 10s: Meldungen zeigen den Dateinamen, nicht den internen Ordner
   const dec = (v, d) => { const t = (+v).toFixed(d); return decimalComma() ? t.replace('.', ',') : t; };
   const parseNum = (x) => (typeof x === 'number' ? x : parseFloat(String(x).replace(',', '.')));
   // ‹ Zahl › für Objekt-Werte (Aussehen wie in Studio: mehrere nebeneinander in einer Reihe)
@@ -697,11 +760,9 @@
     box.innerHTML = '';
     const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     const tools = mk('div', 'pTools');
-    const bU = mk('button', 'small tb iconOnly'); bU.id = 'btnUndo'; bU.innerHTML = ICON.undo; bU.title = T.undo; bU.setAttribute('aria-label', T.undo); bU.disabled = !undoStack.length || busy; bU.addEventListener('click', undo);
-    const bR = mk('button', 'small tb iconOnly'); bR.id = 'btnRedo'; bR.innerHTML = ICON.redo; bR.title = T.redo; bR.setAttribute('aria-label', T.redo); bR.disabled = !redoStack.length || busy; bR.addEventListener('click', redo);
     const bA = mk('button', 'small', T.arrange); bA.id = 'btnArrange'; bA.disabled = plate.objects.length < 1 || busy;
     bA.addEventListener('click', () => { if (busy) return; pushUndo(); arrangeAll(); plate.manual = false; plateChanged(); refreshPlate(true); });
-    tools.append(bU, bR, bA);
+    tools.append(bA); // ↶ ↷ stehen seit S2 in der Kopfzeile (gelten auch für Einstellungen)
     box.appendChild(tools);
     box.appendChild(mk('div', 'objGroup', fmt(T.objCount, { n: plate.objects.length })));
     if (!plate.objects.length) { box.appendChild(mk('p', 'note', T.emptyPlate)); box.scrollTop = keepScroll; return; }
@@ -897,6 +958,7 @@
   }
   const decimalComma = () => T === window.SLICER_I18N.de;
   function fmtValue(item, v) {
+    if (item.auto && !(+v > 0)) return T.autoValue;
     const d = (String(item.step).split('.')[1] || '').length;
     const t = (+v).toFixed(d);
     return decimalComma() ? t.replace('.', ',') : t;
@@ -1206,7 +1268,22 @@
     rowM.appendChild(segs); box.appendChild(rowM);
     for (const S of SlicerSettings.SECTIONS) {
       if (S.id !== 'material') secHead(box, S.id);
-      for (const item of S.items) box.appendChild(control(item, state.values, 'values'));
+      // 10r: seltener Gebrauchtes zugeklappt unter „Weitere Einstellungen“; was gerade nichts bewirkt, wird ausgeblendet
+      const vis = S.items.filter((item) => !item.when || item.when(state.values));
+      for (const item of vis) if (!item.more) box.appendChild(control(item, state.values, 'values'));
+      const extra = vis.filter((item) => item.more);
+      if (!extra.length) continue;
+      const open = !!(state.ui && state.ui.more && state.ui.more.includes(S.id));
+      const n = extra.filter((item) => standard.values[item.key] !== state.values[item.key]).length;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'moreBtn'; b.dataset.sec = S.id; b.setAttribute('aria-expanded', String(open));
+      b.textContent = (open ? '▾ ' : '▸ ') + fmt(T.moreSettings, { n: extra.length }) + (n ? ' · ' + fmt(T.moreChanged, { n }) : '');
+      b.addEventListener('click', () => {
+        const list = ((state.ui && state.ui.more) || []).filter((x) => x !== S.id);
+        state.ui = Object.assign({}, state.ui, { more: open ? list : list.concat(S.id) });
+        renderParams(); scheduleSave();
+      });
+      box.appendChild(b);
+      if (open) for (const item of extra) { const row = control(item, state.values, 'values'); row.classList.add('moreRow'); box.appendChild(row); }
     }
     const warn = SlicerSettings.warnings(profile);
     for (const w of warn) { const p = document.createElement('p'); p.className = 'note warnNote'; p.textContent = '⚠︎ ' + T[w]; box.insertBefore(p, box.children[2]); }
@@ -1223,6 +1300,8 @@
     const l = document.createElement('span'); l.className = 'lbl'; l.textContent = T['l_' + item.key] || item.key; row.appendChild(l);
     const v = target[item.key];
     const set = (nv, rerender) => {
+      // „automatisch“ (0): zwischen 0 und dem kleinsten Wert springen
+      if (item.auto && typeof nv === 'number' && nv > 0 && nv < item.autoMin) nv = target[item.key] < item.autoMin ? item.autoMin : 0;
       const c = SlicerSettings.clean(item, nv);
       if (c === null) { row.classList.add('bad'); return false; }
       row.classList.remove('bad');
@@ -1250,7 +1329,7 @@
         segs.appendChild(b);
       }
       row.appendChild(segs);
-    } else if (item.options.length <= 4) {
+    } else if (item.options.length <= 4 && !item.select) {
       const segs = document.createElement('span'); segs.className = 'segs';
       for (const o of item.options) {
         const b = document.createElement('button'); b.textContent = labelOf(item, o); b.classList.toggle('on', String(v) === String(o));
@@ -1337,6 +1416,10 @@
     saveTimer = setTimeout(() => queue({ type: 'saveSettings', data: JSON.stringify(state) }), 800);
   }
   function changed(rerender, machineChanged) {
+    // Rückgängig-Schritt für Einstellungen (Regler, Drucker, Material, G-Code, KI); schnelle Folgen zählen als einer
+    const now = curSet();
+    if (!undoMute && lastSet && JSON.stringify(now) !== JSON.stringify(lastSet)) pushUndo('settings', lastSet);
+    lastSet = now;
     recompute();
     renderPrinterLine();
     if (rerender) renderSettings();
@@ -1359,8 +1442,10 @@
     $('printerPane').classList.toggle('hidden', which !== 'printer');
     $('setPane').classList.toggle('hidden', which !== 'params');
     $('objBox').classList.toggle('hidden', which !== 'objects');
+    if ($('tabAi')) { $('tabAi').classList.toggle('on', which === 'ai'); $('aiPane').classList.toggle('hidden', which !== 'ai'); } // KI-Reiter (nur ScriptX, slicer-ki.js)
     // nur links sichtbar wäre der Reiter unsichtbar → wie Studio auf „beides“ schalten
     if (viewModeSetting() === 'view') setPaneMode('both');
+    if (which === 'ai' && ki) ki.shown();
   }
   // Ansicht rechts: 3D | Schicht (2D von oben) | G-Code (nur lesen, Zeile zur Zeit markiert)
   let viewMode = '3d';
@@ -1393,7 +1478,7 @@
     }
     const m = result.meta, tp = result.tp;
     $('stats').innerHTML = '';
-    const st = [[T.statTime, SlicerCore.fmtTime(m.printTime)], [T.statFilament, (m.filamentMm / 1000).toFixed(2) + ' m'],
+    const st = [[T.statTime, SlicerCore.fmtTime(m.printTime)], [T.statFilament, dec(m.filamentMm / 1000, 2) + ' m'],
       [T.statLayers, String(tp.layerStart.length)], [T.statSize, result.size.map((v) => v.toFixed(0)).join('×')]];
     for (const [k, v] of st) { const d = document.createElement('div'); d.innerHTML = '<b></b><span></span>'; d.querySelector('b').textContent = v; d.querySelector('span').textContent = k; $('stats').appendChild(d); }
     $('legend').innerHTML = '';
@@ -1419,7 +1504,7 @@
     if (from !== 'time') $('timeSlider').value = String(Math.round((t / Math.max(1, tp.totalTime)) * 1000));
     if (from !== 'layer') $('layerSlider').value = String(layer);
     $('timeInfo').textContent = fmt(T.timeInfo, { t: SlicerCore.fmtClock(t), total: SlicerCore.fmtClock(tp.totalTime) });
-    $('layerInfo').textContent = fmt(T.layer, { n: layer + 1, total: tp.layerStart.length, z: tp.layerZ[layer].toFixed(2) });
+    $('layerInfo').textContent = fmt(T.layer, { n: layer + 1, total: tp.layerStart.length, z: dec(tp.layerZ[layer], 2) });
     viewer.setProgress(tp.layerStart[layer], seg);
     drawLayer();
     renderGcode(false);
@@ -1551,7 +1636,7 @@
   function openExport() {
     if (!result || !result.saved) return;
     $('dlgTitle').textContent = T.exportTitle;
-    $('dlgText').textContent = fmt(T.exportText, { path: result.saved }) + (/\.gcode\.3mf$/.test(result.saved) ? '\n\n' + T.exportBambu : '');
+    $('dlgText').textContent = fmt(T.exportText, { path: fileName(result.saved) }) + (/\.gcode\.3mf$/.test(result.saved) ? '\n\n' + T.exportBambu : '');
     $('btnSendPrinter').classList.toggle('hidden', !netOn()); // 10m
     if (netOn()) $('btnSendPrinter').textContent = fmt(T.netSendBtn, { name: T['net_' + state.net.type] });
     $('dialog').classList.remove('hidden');
@@ -1567,18 +1652,22 @@
     applyTheme();
     document.documentElement.lang = o.lang;
     $('titleText').textContent = T.appName;
-    $('testBadge').textContent = fmt(T.testBadge, { v: o.version });
+    $('testBadge').textContent = ''; // 10s: kein „Test“-Abzeichen mehr in der Kopfzeile – Version steht unter Einstellungen → Über & Lizenzen
     $('listTitle').textContent = T.listTitle;
     $('emptyList').textContent = T.listEmpty;
     // Zurück wie Studio: Pfeil + Text (Text fällt auf schmalen Geräten weg)
-    $('btnBack').innerHTML = '<span class="bkArrow" aria-hidden="true">‹</span><span class="bkText"></span>';
+    $('btnBack').innerHTML = '<span class="bkArrow" aria-hidden="true">' + ICON.back + '</span><span class="bkText"></span>';
     $('btnBack').lastChild.textContent = T.back.replace(/^‹\s*/, '');
     $('btnBack').title = T.back.replace(/^‹\s*/, '');
     $('btnBack').setAttribute('aria-label', $('btnBack').title);
     $('btnSlice').textContent = T.slice;
-    iconButton('btnAdd', ICON.add, T.addTitle, 'STL');
+    iconButton('btnAdd', ICON.add, T.addTitle, T.addShort); // 10s: „Modell“ statt „STL“ (in Studio heißt „STL“ exportieren)
     $('askText').style.whiteSpace = 'pre-line';
     iconButton('btnSavePlate', ICON.disk, T.savePlateTitle);
+    iconButton('btnUndo', ICON.undo, T.undo);
+    iconButton('btnRedo', ICON.redo, T.redo);
+    iconButton('btnHistory', ICON.history, T.history);
+    $('panelClose').textContent = T.close;
     for (const id of ['modeEdit', 'modeBoth', 'modeView']) { $(id).title = T[id]; $(id).setAttribute('aria-label', T[id]); }
     $('btnRemoveObj').textContent = T.remove;
     $('addTitle').textContent = T.addTitle;
@@ -1591,6 +1680,10 @@
     $('btnFiles').textContent = T.saveFiles;
     $('btnDlgCancel').textContent = T.cancel;
     iconButton('btnLog', ICON.log, T.log);
+    iconButton('btnMore', ICON.more, T.more);
+    // 10s: iPhone – Ansicht, Versionen und Speichern ins Mehr-Menü, damit die übrigen Knöpfe 44 pt groß bleiben
+    if (!more) more = UICommon.moreMenu({ button: $('btnMore'), items: [{ id: 'viewModes', narrow: true, caption: () => T.viewLabel }, { id: 'btnHistory', narrow: true }, { id: 'btnSavePlate', narrow: true }] });
+    else more.place();
     $('navApp').innerHTML = '<b>ScriptSCAD</b> <span>Slicer</span>';
     $('tabPrinter').textContent = T.tabPrinter;
     $('tabParams').textContent = T.tabParams;
@@ -1655,6 +1748,7 @@
       const lang = c.lang || initOpts.sysLang || initOpts.lang;
       init(Object.assign({}, initOpts, { lang, langSetting: c.lang }));
       if (state) { renderParams(); renderPrinterPane(); renderObjects(); }
+      if (ki) ki.build();
     }
     openSettings(); // Fenster mit neuen Texten/Auswahl neu aufbauen
   }
@@ -1672,6 +1766,7 @@
         state.ui = {};
         for (const k of ['splitWide', 'splitTall']) if (typeof saved.ui[k] === 'number' && saved.ui[k] >= 10 && saved.ui[k] <= 90) state.ui[k] = Math.round(saved.ui[k]);
         if (['edit', 'both', 'view'].includes(saved.ui.viewMode)) state.ui.viewMode = saved.ui.viewMode;
+        if (Array.isArray(saved.ui.more)) state.ui.more = saved.ui.more.filter((id) => SlicerSettings.SECTIONS.some((S) => S.id === id));
       }
       if (saved.gcode && typeof saved.gcode.start === 'string' && typeof saved.gcode.end === 'string') state.gcode = { start: saved.gcode.start, end: saved.gcode.end };
       if (saved.net && NET_TYPES.includes(saved.net.type)) state.net = { type: saved.net.type, url: String(saved.net.url || '').slice(0, 200) }; // 10m
@@ -1680,6 +1775,7 @@
       for (const S of SlicerSettings.SECTIONS) for (const item of S.items) if (saved.values && saved.values[item.key] != null) { const c = SlicerSettings.clean(item, saved.values[item.key]); if (c !== null) state.values[item.key] = c; }
     }
     recompute();
+    lastSet = curSet();
     renderPrinterLine();
     renderSettings();
     if (viewer) setViewerBed();
@@ -1716,6 +1812,7 @@
   $('pickDialog').addEventListener('click', (e) => { if (e.target === $('pickDialog')) closePicker(); });
   $('printerSearch').addEventListener('input', () => renderPicker());
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('pickDialog').classList.contains('hidden')) { e.preventDefault(); closePicker(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('panel').classList.contains('hidden')) { e.preventDefault(); closePanel(); } });
   $('printerSearch').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); const first = $('printerResults').querySelector('button'); if (first && $('printerSearch').value.trim()) first.click(); }
   });
@@ -1729,10 +1826,11 @@
   document.addEventListener('keydown', (e) => {
     if (!(e.metaKey || e.ctrlKey) || !inProject()) return;
     const inField = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
-    const dialogOpen = ['askDialog', 'addDialog', 'pickDialog', 'dialog', 'setDialog'].some((id) => $(id) && !$(id).classList.contains('hidden'));
+    const dialogOpen = ['askDialog', 'addDialog', 'pickDialog', 'dialog', 'setDialog', 'panel'].some((id) => $(id) && !$(id).classList.contains('hidden'));
     if (dialogOpen) return;
     const k = e.key.toLowerCase();
     if (k === '1' || k === '2' || k === '3') { e.preventDefault(); setTab(['printer', 'params', 'objects'][+k - 1]); }
+    else if (k === '4' && ki) { e.preventDefault(); setTab('ai'); }
     else if (k === 'enter') { e.preventDefault(); if (!busy) slice(); }
     else if (k === 'z' && !inField) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
   });
@@ -1741,6 +1839,11 @@
   $('btnAddClose').addEventListener('click', closeAdd);
   $('addDialog').addEventListener('click', (e) => { if (e.target === $('addDialog')) closeAdd(); });
   $('btnSavePlate').addEventListener('click', savePlate);
+  $('btnUndo').addEventListener('click', undo);
+  $('btnRedo').addEventListener('click', redo);
+  $('btnHistory').addEventListener('click', openVersions);
+  $('panelClose').addEventListener('click', closePanel);
+  $('panel').addEventListener('click', (e) => { if (e.target === $('panel')) closePanel(); });
   $('btnRemoveObj').addEventListener('click', removeSelected);
   $('btnAskOk').addEventListener('click', () => askDone(true));
   $('btnAskCancel').addEventListener('click', () => askDone(false));
@@ -1750,6 +1853,306 @@
   if (darkQuery) {
     const onSys = () => { if (themeSetting === 'system') applyTheme(); };
     if (darkQuery.addEventListener) darkQuery.addEventListener('change', onSys); else if (darkQuery.addListener) darkQuery.addListener(onSys);
+  }
+
+  // ---------- Versionen (wie Studio): Einstellungen + Druckplatte, gesichert beim Slicen und vor KI-Änderungen ----------
+  // Ablage durch slicer-main.js in ScriptSCAD/slicer/versionen/ (je Druckplatte höchstens settings.json → historyMax, wie Studio)
+  let lastVersion = null; // zuletzt gesicherter Stand (gleiche Stände nicht doppelt)
+  function versionData() {
+    return { version: 1, plateName: plate.name || plateTitle(), pid: plate.pid || null, set: curSet(),
+      objects: plate.objects.map((o) => ({ src: o.src, name: o.name, x: +o.x.toFixed(3), y: +o.y.toFixed(3), rot: o.rot, scale: o.scale, pre: o.pre || undefined })),
+      info: result && !result.stale ? { time: result.meta.printTime, m: +(result.meta.filamentMm / 1000).toFixed(2) } : null };
+  }
+  function saveVersion(reason) {
+    if (!state || !hasObjects()) return;
+    const d = versionData();
+    const key = JSON.stringify([d.pid, d.plateName, d.set, d.objects]);
+    if (key === lastVersion) return;
+    lastVersion = key;
+    d.reason = reason;
+    queue({ type: 'saveVersion', data: JSON.stringify(d) });
+  }
+  function openPanel(title) {
+    $('panelTitle').textContent = title;
+    $('panelBody').textContent = '';
+    $('panel').classList.remove('hidden');
+    return $('panelBody');
+  }
+  function closePanel() { $('panel').classList.add('hidden'); }
+  function openVersions() {
+    if (busy) return;
+    saveVersion('manual'); // aktuellen Stand zuerst sichern, damit er in der Liste steht
+    const body = openPanel(T.historyTitle);
+    body.appendChild(Object.assign(document.createElement('p'), { className: 'hint', textContent: T.versionsLoading }));
+    queue({ type: 'listVersions', pid: plate.pid || null, plateName: plate.name || plateTitle() });
+  }
+  // v_20261211-204512.json → „11.12.2026, 20:45:12“
+  function versionDate(f) {
+    const m = /v_(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/.exec(f || '');
+    return m ? m[3] + '.' + m[2] + '.' + m[1] + ', ' + m[4] + ':' + m[5] + ':' + m[6] : f;
+  }
+  function showVersions(r) {
+    if ($('panel').classList.contains('hidden')) return;
+    const body = openPanel(T.historyTitle);
+    const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    body.appendChild(mk('p', 'hint', T.versionsHint));
+    if (!r.list.length) { body.appendChild(mk('p', 'hint', T.historyEmpty)); return; }
+    const ul = mk('ul');
+    for (const v of r.list) {
+      const li = mk('li');
+      const parts = [versionDate(v.file), T['vReason_' + v.reason] || '', v.material || '', v.objects != null ? fmt(T.plateObjects, { n: v.objects }) : '',
+        v.info ? SlicerCore.fmtTime(v.info.time) + ' · ' + dec(v.info.m, 2) + ' m' : ''].filter(Boolean);
+      li.appendChild(mk('span', null, parts.join(' · ')));
+      const b = mk('button', 'restore', T.restore);
+      b.addEventListener('click', () => { if (busy) return; saveVersion('manual'); queue({ type: 'readVersion', file: v.file }); closePanel(); status(T.versionsLoading); });
+      li.appendChild(b);
+      ul.appendChild(li);
+    }
+    body.appendChild(ul);
+  }
+  // Version wiederherstellen: gleiche Objekte → an Ort und Stelle (ein Schritt ↶); andere Objekte → Platte neu laden
+  function versionRestore(d) {
+    if (!d || !d.set || !state) return;
+    const set = d.set;
+    const sameObjects = (d.objects || []).length === plate.objects.length &&
+      d.objects.every((o, i) => plate.objects[i].src === o.src && JSON.stringify(plate.objects[i].pre || null) === JSON.stringify(o.pre || null));
+    if (!printerById(set.printer)) set.printer = state.printer; // eigener Drucker inzwischen gelöscht
+    if (sameObjects) {
+      pushUndo();
+      plate.objects.forEach((o, i) => {
+        const v = d.objects[i];
+        o.x = +v.x || 0; o.y = +v.y || 0;
+        if (Array.isArray(v.rot) && v.rot.length === 3) o.rot = v.rot.slice();
+        if (Array.isArray(v.scale) && v.scale.length === 3) { o.scale = v.scale.slice(); o.lock = o.scale[0] === o.scale[1] && o.scale[1] === o.scale[2]; }
+        rebuild(o);
+      });
+      plate.manual = true;
+      undoMute = true;
+      try { applySet(set); } finally { undoMute = false; }
+      lastSet = curSet();
+      plateChanged();
+      refreshPlate(false);
+      updateUndo();
+      toast(fmt(T.restored, { date: versionDate(d.file) }));
+    } else {
+      applySet(set);
+      plateData({ name: d.plateName && plate.name ? plate.name : d.plateName || null, pid: plate.pid || d.pid || null, objects: d.objects || [] });
+      toast(fmt(T.restoredReload, { date: versionDate(d.file) }));
+    }
+  }
+  function applySet(set) {
+    const cur = curSet();
+    const machine = set.printer !== cur.printer || JSON.stringify(set.machine) !== JSON.stringify(cur.machine);
+    state.printer = set.printer;
+    if (standard.materials[set.material]) state.material = set.material;
+    for (const item of SlicerSettings.MACHINE) if (set.machine && set.machine[item.key] != null) { const c = SlicerSettings.clean(item, set.machine[item.key]); if (c !== null) state.machine[item.key] = c; }
+    for (const S of SlicerSettings.SECTIONS) for (const item of S.items) if (set.values && set.values[item.key] != null) { const c = SlicerSettings.clean(item, set.values[item.key]); if (c !== null) state.values[item.key] = c; }
+    state.gcode = set.gcode && typeof set.gcode.start === 'string' && typeof set.gcode.end === 'string' ? { start: set.gcode.start, end: set.gcode.end } : null;
+    changed(true, machine);
+    updatePrinterButtons();
+  }
+
+  // ---------- KI-Reiter (nur in ScriptX auf dem Mac; Oberfläche in slicer-ki.js, Anfrage in slicer-main.js) ----------
+  let ki = null;
+  const kiItems = () => SlicerSettings.MACHINE.map((i) => Object.assign({ group: 'machine' }, i))
+    .concat(...SlicerSettings.SECTIONS.map((S) => S.items.map((i) => Object.assign({ group: 'values', section: S.id }, i))));
+  function kiShow(group, key, v) {
+    const it = kiItems().find((i) => i.key === key && i.group === group);
+    if (!it || v == null) return String(v);
+    if (it.type === 'toggle') return v ? T.kiOn : T.kiOff;
+    if (it.type === 'num') return it.auto && !(+v > 0) ? T.autoValue : v + (it.unit ? ' ' + it.unit : '');
+    return T['o_' + v] || String(v);
+  }
+  // Bezeichnung mit Abschnitt („Rückzug › Länge“), damit gleiche Namen in mehreren Abschnitten eindeutig bleiben
+  function kiLabel(group, key) {
+    if (group === 'material' || key === 'material') return T.l_material;
+    if (group === 'gcode' || key === 'startGcode' || key === 'endGcode') return T['l_' + key] || key;
+    const it = kiItems().find((i) => i.key === key && (!group || i.group === group));
+    if (!it) return key;
+    return (it.group === 'machine' ? T.sec_machine : T['sec_' + it.section]) + ' › ' + (T['l_' + key] || key);
+  }
+  function kiCurrent() {
+    return { material: state.material, machine: JSON.parse(JSON.stringify(state.machine)), values: JSON.parse(JSON.stringify(state.values)),
+      gcode: { start: profile.startGcode || '', end: profile.endGcode || '' } };
+  }
+  function kiCommit(next, machineChanged) {
+    const pr = printerById(state.printer) || {};
+    const cur = kiCurrent();
+    state.material = next.material;
+    state.machine = next.machine;
+    state.values = next.values;
+    if (next.gcode.start !== cur.gcode.start || next.gcode.end !== cur.gcode.end) {
+      state.gcode = next.gcode.start === (pr.startGcode || '') && next.gcode.end === (pr.endGcode || '') ? null : { start: next.gcode.start, end: next.gcode.end };
+    }
+    changed(true, machineChanged);
+    updatePrinterButtons();
+  }
+  // Objekte für die KI: Lage (Mitte, 0 = Bettmitte), Drehung wie OpenSCAD rotate([x, y, z]), Skalierung (1 = Originalgröße), Größe in mm
+  const kiObjState = (o) => ({ x: +o.x.toFixed(2), y: +o.y.toFixed(2), rot: o.rot.map((v) => +(+v).toFixed(2)), scale: o.scale.map((v) => +(+v).toFixed(4)) });
+  const kiNum = (v) => (typeof v === 'number' ? v : parseFloat(String(v).replace(',', '.')));
+  function kiObjText(o, a, b) {
+    const parts = [];
+    const v3 = (v, d) => v.map((x) => dec(x, d)).join(' / ');
+    if (a.x !== b.x || a.y !== b.y) parts.push(fmt(T.kiObjPos, { from: dec(a.x, 1) + ' / ' + dec(a.y, 1), to: dec(b.x, 1) + ' / ' + dec(b.y, 1) }));
+    if (a.rot.join() !== b.rot.join()) parts.push(fmt(T.kiObjRot, { from: v3(a.rot, 0), to: v3(b.rot, 0) }));
+    if (a.scale.join() !== b.scale.join() || a.size.join() !== b.size.join()) parts.push(fmt(T.kiObjSize, { from: a.size.map((x) => dec(x, 1)).join(' × '), to: b.size.map((x) => dec(x, 1)).join(' × ') }));
+    return fmt(T.kiObjChanged, { name: o.name, list: parts.join('; ') });
+  }
+  // ch.objects: [{ index | name, x, y, rot: [x, y, z], scale: Zahl | [x, y, z], size: [x | null, y | null, z | null], layFlat: true }], ch.arrange: true
+  function kiObjects(ch) {
+    const out = { list: [], rejected: [] };
+    const ops = Array.isArray(ch.objects) ? ch.objects : ch.objects != null ? [ch.objects] : [];
+    if (!ops.length && ch.arrange !== true) return out;
+    if (!hasObjects()) { out.rejected.push({ key: 'objects', why: 'noObjects' }); return out; }
+    const pushed = !undoGroup;
+    if (pushed) pushUndo(); // ↶ / ⌘Z
+    const before = new Map(plate.objects.map((o) => [o.id, Object.assign(kiObjState(o), { size: o.size.map((v) => +v.toFixed(1)) })]));
+    const vec3 = (v) => Array.isArray(v) && v.length === 3 && v.every((x) => x == null || isFinite(kiNum(x)));
+    for (const op of ops) {
+      if (!op || typeof op !== 'object') { out.rejected.push({ key: 'objects', why: 'format' }); continue; }
+      const nm = op.name != null ? String(op.name).trim().toLowerCase() : null;
+      const o = (op.index != null && plate.objects[kiNum(op.index) - 1]) ||
+        (nm && (plate.objects.find((x) => x.name.toLowerCase() === nm) || plate.objects.find((x) => x.name.toLowerCase().includes(nm)))) ||
+        (op.index == null && nm == null && plate.objects.length === 1 ? plate.objects[0] : null);
+      if (!o) { out.rejected.push({ key: String(op.name != null ? op.name : op.index), why: 'object' }); continue; }
+      let geo = false;
+      if (op.rot != null) {
+        if (vec3(op.rot)) { o.rot = op.rot.map((v, k) => (v == null ? o.rot[k] : ((kiNum(v) + 180) % 360 + 360) % 360 - 180)); geo = true; }
+        else out.rejected.push({ key: o.name + ' › rot', why: 'format' });
+      }
+      if (op.layFlat === true) {
+        const M = SlicerCore.eulerToMat(o.rot);
+        const faces = SlicerCore.flatFaces(SlicerCore.applyMat(o.base, M), 12);
+        if (faces.length) { o.rot = SlicerCore.matToEuler(SlicerCore.matMul(SlicerCore.alignMat(faces[0].n, [0, 0, -1]), M)); geo = true; }
+      }
+      if (op.scale != null) {
+        const sc = Array.isArray(op.scale) ? op.scale.map((v, k) => (v == null ? o.scale[k] : kiNum(v))) : [1, 1, 1].map(() => kiNum(op.scale));
+        if (sc.length === 3 && sc.every((v) => isFinite(v) && v >= 0.01 && v <= 100)) { o.scale = sc.map((v) => +v.toFixed(6)); geo = true; }
+        else out.rejected.push({ key: o.name + ' › scale', value: JSON.stringify(op.scale), why: 'range', range: '0.01–100' });
+      }
+      if (geo) rebuild(o);
+      if (op.size != null) {
+        if (vec3(op.size)) {
+          const want = op.size.map((v) => (v == null ? null : kiNum(v)));
+          const given = want.map((v, k) => (v != null && v > 0 && o.size[k] > 1e-6 ? v / o.size[k] : null));
+          const first = given.find((f) => f != null);
+          // nur eine Achse angegeben → gleichmäßig skalieren (Seitenverhältnis bleibt)
+          const f = given.filter((x) => x != null).length === 1 ? [first, first, first] : given.map((x) => (x == null ? 1 : x));
+          const sc = o.scale.map((v, k) => v * f[k]);
+          if (first != null && sc.every((v) => v >= 0.01 && v <= 100)) { o.scale = sc.map((v) => +v.toFixed(6)); o.lock = o.scale[0] === o.scale[1] && o.scale[1] === o.scale[2]; rebuild(o); }
+          else out.rejected.push({ key: o.name + ' › size', value: JSON.stringify(op.size), why: 'range', range: '0.01–100 ×' });
+        } else out.rejected.push({ key: o.name + ' › size', why: 'format' });
+      }
+      for (const ax of ['x', 'y']) {
+        if (op[ax] == null) continue;
+        const v = kiNum(op[ax]);
+        if (isFinite(v) && Math.abs(v) <= 2000) { o[ax] = +v.toFixed(3); plate.manual = true; } else out.rejected.push({ key: o.name + ' › ' + ax, value: String(op[ax]), why: 'format' });
+      }
+    }
+    if (ch.arrange === true) { arrangeAll(); plate.manual = false; }
+    for (const o of plate.objects) {
+      const a = before.get(o.id);
+      const b = Object.assign(kiObjState(o), { size: o.size.map((v) => +v.toFixed(1)) });
+      if (a && (a.x !== b.x || a.y !== b.y || a.rot.join() !== b.rot.join() || a.scale.join() !== b.scale.join())) {
+        out.list.push({ group: 'object', key: o.name, id: o.id, from: a, to: b, text: kiObjText(o, a, b) });
+      }
+    }
+    if (!out.list.length) { if (pushed) { undoStack.pop(); updateUndo(); } return out; }
+    plateChanged();
+    if (viewer) viewer.setSelected(selectedId);
+    refreshPlate(false);
+    const bad = layoutCheck().map((c, i) => (c.outside || c.tooHigh ? plate.objects[i].name : null)).filter(Boolean);
+    if (bad.length) out.warn = fmt(T.kiObjOutside, { list: bad.join(', ') });
+    return out;
+  }
+  // Rückgängig aus dem Chat: nur Objekte, die seitdem niemand anders bewegt hat
+  function kiObjectsUndo(list) {
+    let n = 0;
+    const todo = [];
+    for (const e of list) {
+      const o = plate.objects.find((x) => x.id === e.id);
+      if (!o) continue;
+      const c = kiObjState(o);
+      if (c.x === e.to.x && c.y === e.to.y && c.rot.join() === e.to.rot.join() && c.scale.join() === e.to.scale.join()) todo.push([o, e]);
+    }
+    if (!todo.length || busy) return 0;
+    pushUndo();
+    for (const [o, e] of todo) {
+      o.x = e.from.x; o.y = e.from.y; o.rot = e.from.rot.slice(); o.scale = e.from.scale.slice();
+      rebuild(o);
+      n++;
+    }
+    plateChanged();
+    refreshPlate(false);
+    return n;
+  }
+  async function kiSlice() {
+    if (!wasmModule) return T.kiSliceNotReady;
+    if (!hasObjects()) return T.kiSliceEmpty;
+    await slice();
+    if (!result || result.stale) return fmt(T.kiSliceFailed, { msg: $('status').textContent });
+    const m = result.meta;
+    return fmt(T.kiSliced, { time: SlicerCore.fmtTime(m.printTime), m: (m.filamentMm / 1000).toFixed(2), g: Math.round(m.weight || 0), layers: result.tp.layerStart.length });
+  }
+  // Stand für die KI: Drucker, Material, Platte, letztes Slicen, alle Einstellungen mit Bereich, Start-/End-G-Code
+  // opts.compact (lokale KI mit wenig Kontext): ohne „Weitere Einstellungen“ und ohne Bezeichnungen; Start-/End-G-Code nur,
+  // wenn der Wunsch danach klingt
+  function kiContext(opts) {
+    const compact = !!(opts && opts.compact);
+    const L = [];
+    const pr = printerById(state.printer) || {};
+    L.push(T.kiCtxHead);
+    L.push(fmt(T.kiCtxPrinter, { name: profile.name, x: profile.bedX, y: profile.bedY, z: profile.bedZ, nozzle: profile.nozzle, fil: profile.filamentDiameter,
+      flavor: flavorName(profile.flavor) }) + (profile.round ? T.roundBed : '') + (profile.bambu ? ', Bambu' : '') + (pr.heatedBed === false ? ', ' + T.kiNoHeatedBed : ''));
+    L.push(fmt(T.kiCtxMaterial, { m: state.material, list: Object.keys(standard.materials).join(', ') }));
+    if (hasObjects()) {
+      const chk = layoutCheck();
+      L.push(fmt(T.kiCtxPlate, { name: plateTitle(), n: plate.objects.length }));
+      plate.objects.forEach((o, i) => {
+        const st = kiObjState(o);
+        L.push(fmt(T.kiCtxObject, { i: i + 1, name: o.name, size: o.size.map((v) => v.toFixed(1)).join(' × '), x: st.x, y: st.y, rot: st.rot.join(', '), scale: st.scale.join(', ') }) +
+          (chk[i].outside ? ' – ' + T.tagOutside : '') + (chk[i].tooHigh ? ' – ' + T.tagTooHigh : ''));
+      });
+      if (chk.some((c) => c.overlap)) L.push(T.w_overlap);
+    } else L.push(T.kiCtxNoPlate);
+    if (result) {
+      const m = result.meta;
+      L.push(fmt(T.kiCtxResult, { time: SlicerCore.fmtTime(m.printTime), m: (m.filamentMm / 1000).toFixed(2), g: Math.round(m.weight || 0), layers: result.tp.layerStart.length }) +
+        (result.stale ? ' ' + T.kiCtxStale : ''));
+    } else L.push(T.kiCtxNoResult);
+    const w = SlicerSettings.warnings(profile).map((k) => T[k] || k);
+    if (w.length) L.push(fmt(T.kiCtxWarn, { list: w.join(' · ') }));
+    L.push('', T.kiCtxSettings);
+    const line = (it, v) => {
+      let range = '';
+      if (it.type === 'num') range = (it.auto ? '0 (' + T.autoValue + ') / ' + it.autoMin : it.min) + '–' + it.max + (it.unit ? ' ' + it.unit : '');
+      else if (it.type === 'toggle') range = 'true/false';
+      else range = it.options.join('|');
+      return it.key + ' = ' + JSON.stringify(v) + ' · ' + range + (compact ? '' : ' · ' + (T['l_' + it.key] || it.key));
+    };
+    L.push('[machine] ' + T.sec_machine);
+    for (const it of SlicerSettings.MACHINE) L.push(line(it, state.machine[it.key]));
+    for (const S of SlicerSettings.SECTIONS) {
+      L.push('[values] ' + (T['sec_' + S.id] || S.id));
+      for (const it of S.items) if (!compact || !it.more) L.push(line(it, state.values[it.key]));
+    }
+    if (compact) L.push(T.kiCtxCompact);
+    if (!compact || /g-?code|start|ende?\b|end\b|M\d{2,3}|G\d{1,2}\b/i.test(String(opts.wish || ''))) {
+      L.push('', T.l_startGcode + ':', '```gcode', (profile.startGcode || '').replace(/\s+$/, ''), '```');
+      L.push(T.l_endGcode + ':', '```gcode', (profile.endGcode || '').replace(/\s+$/, ''), '```');
+    }
+    return L.join('\n');
+  }
+  function kiInit(o) {
+    if (ki) return;
+    ki = window.SlicerKI.create({
+      $, fmt, T: () => T, toast, status, queue, logError, setTab,
+      busy: () => busy, env: () => ({ items: kiItems(), materials: Object.keys(standard.materials), materialValues: (m) => materialValues(printerById(state.printer), m), clean: SlicerSettings.clean }),
+      current: kiCurrent, commit: kiCommit, undoStep, saveVersion: () => saveVersion('ai'), slice: kiSlice, context: kiContext, show: kiShow, label: kiLabel, objects: kiObjects, objectsUndo: kiObjectsUndo,
+    });
+    ki.setAgent(o.agent);
+    ki.setProviders(o.providers); // null = Liste von ScriptX kommt noch
+    log('KI-Reiter bereit');
   }
 
   window.App = {
@@ -1777,6 +2180,9 @@
     gcodeChunk,
     gcodeSaved: (s) => gcodeSaved(JSON.parse(s)),
     poll,
+    versions: (s) => showVersions(JSON.parse(s)), versionData: (s) => { try { versionRestore(JSON.parse(s)); } catch (e) { logError('Version', e); status(fmt(T.error, { msg: e.message }), true); } },
+    kiInit: (s) => kiInit(JSON.parse(s)), // nur ScriptX: KI-Reiter (slicer-ki.js)
+    ki: (name, s) => { if (ki && ki.calls[name]) ki.calls[name](JSON.parse(s)); },
     status, toast, log,
     getLog: () => $('log').textContent,
     _simSafeTop: (px) => { document.documentElement.style.setProperty('--safeTop', px + 'px'); updateNavMode(); return document.body.classList.contains('navMode'); }, // nur Container-Tests

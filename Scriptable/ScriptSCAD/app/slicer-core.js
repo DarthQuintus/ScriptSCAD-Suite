@@ -331,7 +331,7 @@
       top_thickness: +(p.topLayers * lh).toFixed(3), bottom_thickness: +(p.bottomLayers * lh).toFixed(3),
       infill_sparse_density: p.infill, infill_pattern: p.infillPattern, wall_0_wipe_dist: 0,
       cool_fan_speed_min: p.fanMin, cool_fan_speed_max: p.fanMax, retraction_amount: p.retract, retraction_retract_speed: p.retractSpeed,
-      retraction_prime_speed: p.retractSpeed, switch_extruder_retraction_amount: 16, adhesion_type: p.adhesion, support_enable: py(!!p.support),
+      retraction_prime_speed: p.primeSpeed || p.retractSpeed, switch_extruder_retraction_amount: 16, adhesion_type: p.adhesion, support_enable: py(!!p.support),
       magic_spiralize: py(!!p.vase), machine_nozzle_size: p.nozzle, material_diameter: p.filamentDiameter, machine_name: p.name,
       machine_width: bx, machine_depth: by, machine_height: p.bedZ, material_type: mat,
       day: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][now.getDay()], date: pad(now.getDate()) + '-' + pad(now.getMonth() + 1) + '-' + now.getFullYear(),
@@ -364,7 +364,7 @@
       nozzle_temperature_range_low: mi.low, nozzle_temperature_range_high: mi.high, idle_temperature: 0, standby_temperature_delta: -5,
       chamber_temperature: 0, overall_chamber_temperature: 0, chamber_minimal_temperature: 0, hold_chamber_temp_for_flat_print: false,
       fan_max_speed: p.fanMax, fan_min_speed: p.fanMin, additional_cooling_fan_speed: 0, max_additional_fan: 0, additional_fan_full_speed_layer: 0,
-      close_additional_fan_first_x_layers: 0, first_x_layer_fan_speed: 0, during_print_exhaust_fan_speed: 0, cooling_filter_enabled: false,
+      close_additional_fan_first_x_layers: 0, first_x_layer_fan_speed: p.fanFirst || 0, during_print_exhaust_fan_speed: 0, cooling_filter_enabled: false,
       has_tpu_in_first_layer: mat === 'TPU', filament_multitool_ramming: false, is_all_bbl_filament: false,
       enable_pressure_advance: false, pressure_advance: 0.02, scan_first_layer: false, timelapse_type: 0,
       outer_wall_speed: p.speedOuterWall, inner_wall_speed: p.speedInnerWall || p.speedPrint, outer_wall_line_width: lw, perimeter_flow_rate: 1,
@@ -587,6 +587,88 @@
 
   // ---------- Profil → CuraEngine ----------
   // Profil: einfache, gut lesbare Werte (mm, °C, mm/s, %) – die Oberfläche (Regler) arbeitet nur damit.
+  // 10r: CuraEngine (Kommandozeile) rechnet die Formeln der Cura-Definitionen NICHT aus – sie nimmt sonst deren Vorgabewerte. Alles, was Cura aus
+  // anderen Werten ableitet (Linienbreiten, Linienabstände aus der Fülldichte, Brim-Linien …), wird deshalb hier ausgerechnet.
+  function derivedSettings(p, d) {
+    const r4 = (x) => Math.round(x * 10000) / 10000;
+    const lw = p.lineWidth, lwO = d('outerLineWidth', 0) || lw, lwI = d('infillLineWidth', 0) || lw, lh = p.layerHeight;
+    const pat = p.infillPattern || 'grid', dens = p.infill;
+    const factor = (x) => (x === 'grid' || x === 'tetrahedral' || x === 'quarter_cubic' ? 2 : x === 'triangles' || x === 'trihexagon' || x === 'cubic' || x === 'cubicsubdiv' ? 3 : 1);
+    const dist = (w, pc, pt) => (pc > 0 ? r4(w * 100 / pc * factor(pt)) : 0);
+    const first = d('lineWidthFirst', 100), wallIn = p.walls > 1 ? lw : lwO;
+    const flow = d('flow', 100), solid = p.speedTopBottom || p.speedOuterWall, sup = p.speedSupport || p.speedPrint;
+    const supPat = d('supportPattern', 'zigzag'), supDist = dist(lw, d('supportDensity', 15), supPat), roof = !!p.supportRoof, roofH = d('supportRoofHeight', 1);
+    const roofDist = dist(lw, d('supportRoofDensity', 100), 'lines');
+    const bSpeed = d('bridgeSpeed', 25), bFlow = d('bridgeFlow', 90);
+    const ang = d('infillAngle', 45);
+    const g = {
+      // Linienbreiten und Fluss
+      wall_line_width: lw, wall_line_width_0: lwO, wall_line_width_x: lw, skin_line_width: lw, infill_line_width: lwI, skirt_brim_line_width: lw, support_line_width: lw,
+      support_roof_line_width: lw, support_bottom_line_width: lw, roofing_line_width: lw, initial_layer_line_width_factor: first,
+      material_flow: flow, material_flow_layer_0: d('flow0', 100), material_shrinkage_percentage: d('shrink', 100),
+      // Qualität
+      xy_offset: d('xyOffset', 0), xy_offset_layer_0: r4(d('xyOffset', 0) - d('elephantFoot', 0)), hole_xy_offset: d('holeOffset', 0),
+      adaptive_layer_height_enabled: !!p.adaptive, adaptive_layer_height_variation: d('adaptiveVar', 0.1),
+      // Wände, Decke, Boden
+      initial_bottom_layers: p.bottomLayers, top_bottom_pattern: d('topPattern', 'lines'), top_bottom_pattern_0: d('topPattern', 'lines'), roofing_pattern: d('topPattern', 'lines'),
+      outer_inset_first: !!p.outerFirst, fill_outline_gaps: !!p.thinWalls, alternate_extra_perimeter: !!p.extraWall,
+      skin_overlap_mm: d('topPattern', 'lines') === 'concentric' ? 0 : r4(0.5 * (lw + wallIn) * d('skinOverlap', 5) / 100),
+      wall_overhang_angle: p.overhangSlow ? d('overhangAngle', 45) : 90, wall_overhang_speed_factor: p.overhangSlow ? d('overhangSpeed', 50) : 100,
+      // Füllung
+      infill_line_distance: dist(lwI, dens, pat), infill_overlap_mm: dens < 95 && pat !== 'concentric' ? r4(0.5 * (lwI + wallIn) * d('infillOverlap', 10) / 100) : 0,
+      infill_wipe_dist: dens < 95 ? r4(wallIn * 0.25) : 0, sub_div_rad_add: wallIn,
+      infill_wall_line_count: d('infillWalls', 0), infill_sparse_thickness: r4(lh * d('infillLayers', 1)),
+      gradual_infill_steps: d('gradualSteps', 0), gradual_infill_step_height: d('gradualHeight', 1.5), infill_before_walls: d('infillFirst', true),
+      zig_zaggify_infill: !!p.infillConnect || pat === 'cross' || pat === 'cross_3d', min_infill_area: d('minInfillArea', 0),
+      // Geschwindigkeit, Beschleunigung
+      speed_roofing: solid, speed_support_infill: sup, speed_support_roof: r4(sup / 1.5), speed_support_bottom: r4(sup / 1.5), skirt_brim_speed: p.speedFirstLayer,
+      speed_ironing: d('ironingSpeed', 20), speed_slowdown_layers: d('slowLayers', 2), speed_z_hop: d('zHopSpeed', 10),
+      acceleration_enabled: !!p.accel, jerk_enabled: !!p.jerk,
+      // Kühlung
+      cool_min_layer_time_fan_speed_max: Math.max(d('fanMaxTime', 10), d('minLayerTime', 8)), cool_min_speed: d('minSpeed', 10), cool_lift_head: !!p.liftHead,
+      // Rückzug und Leerfahrt
+      retraction_extrusion_window: p.retract, retraction_min_travel: d('retractMinTravel', 1.5), retraction_extra_prime_amount: d('retractExtra', 0), retraction_count_max: d('retractMax', 90),
+      retract_at_layer_change: !!p.retractLayer, travel_retract_before_outer_wall: !!p.retractOuter, retraction_combing: d('combing', 'all'), retraction_combing_max_distance: d('combingMax', 0),
+      travel_avoid_other_parts: d('avoidParts', true), travel_avoid_distance: d('avoidDist', 0.6), retraction_hop_only_when_collides: !!p.hopCollide,
+      wall_0_wipe_dist: d('wipeDist', 0.2), coasting_enable: !!p.coasting, coasting_volume: d('coastVolume', 0.06),
+      // Stützen
+      support_structure: d('supportStructure', 'normal'), support_pattern: supPat, support_wall_count: d('supportWalls', 1), support_line_distance: supDist, support_initial_layer_line_distance: supDist,
+      support_infill_sparse_thickness: lh, support_top_distance: d('supportZ', 0.2), support_bottom_distance: d('supportZ', 0.2), support_xy_distance: d('supportXY', 0.7),
+      support_xy_distance_overhang: r4(p.nozzle / 2), support_offset: d('supportOffset', 0),
+      support_roof_enable: roof, support_bottom_enable: roof, support_roof_height: roofH, support_bottom_height: roofH, support_roof_line_distance: roofDist, support_bottom_line_distance: roofDist,
+      support_roof_pattern: 'lines', support_bottom_pattern: 'lines', support_interface_skip_height: lh,
+      support_brim_enable: !!p.supportBrim, support_brim_line_count: Math.ceil(8 / (lw * first / 100)), support_fan_enable: !!p.supportFan, support_supported_skin_fan_speed: d('supportFanSpeed', 100),
+      support_tree_angle: d('treeAngle', 40), support_tree_branch_diameter: d('treeDiameter', 2), support_tree_branch_distance: d('treeDistance', 1), support_tree_collision_resolution: r4(lw / 2),
+      // Haftung
+      brim_line_count: Math.ceil((p.brimWidth || 5) / (lw * first / 100) - 1e-9), brim_outside_only: d('brimOutside', true), skirt_brim_minimal_length: d('skirtLength', 250),
+      raft_margin: d('raftMargin', 15), raft_airgap: d('raftGap', 0.3), layer_0_z_overlap: r4(d('raftGap', 0.3) / 2), raft_surface_layers: d('raftLayers', 2),
+      raft_surface_thickness: lh, raft_surface_line_width: lw, raft_surface_line_spacing: lw, raft_interface_thickness: r4(lh * 1.5), raft_interface_line_width: r4(lw * 2),
+      raft_interface_line_spacing: r4(lw * 2 + 0.2), raft_base_thickness: r4(p.layerHeight0 * 1.2), raft_base_line_width: r4(p.nozzle * 2), raft_base_line_spacing: r4(p.nozzle * 4),
+      // Brücken
+      bridge_settings_enabled: !!p.bridge, bridge_wall_speed: bSpeed, bridge_skin_speed: bSpeed, bridge_wall_material_flow: bFlow, bridge_skin_material_flow: bFlow, bridge_fan_speed: d('bridgeFan', 100), bridge_enable_more_layers: false,
+      // Experte
+      z_seam_corner: d('seamCorner', 'z_seam_corner_inner'), magic_fuzzy_skin_enabled: !!p.fuzzy, magic_fuzzy_skin_thickness: d('fuzzyThickness', 0.3), magic_fuzzy_skin_point_dist: d('fuzzyDist', 0.8),
+      draft_shield_enabled: !!p.draftShield, draft_shield_dist: d('draftDist', 10), conical_overhang_enabled: !!p.conical, conical_overhang_angle: d('conicalAngle', 50),
+    };
+    for (const k of ['wall', 'wall_0', 'wall_x', 'skin', 'roofing', 'infill', 'skirt_brim', 'support', 'support_roof', 'support_bottom']) g[k + '_material_flow'] = flow;
+    if (ang !== 45) g.infill_angles = pat === 'lines' || pat === 'zigzag' ? '[' + ang + ',' + (ang + 90) + ']' : '[' + ang + ']';
+    if (dens >= 100) Object.assign(g, { top_layers: 0, bottom_layers: 999999, initial_bottom_layers: 999999 }); // massiv (wie Cura)
+    const set = (pre, keys, v) => { for (const k of keys) g[pre + '_' + k] = v; };
+    if (p.accel) {
+      const a = d('accelPrint', 3000), a0 = d('accelFirst', 1000);
+      set('acceleration', ['print', 'infill', 'wall', 'wall_x', 'roofing', 'topbottom', 'support', 'support_infill', 'support_roof', 'support_bottom', 'ironing'], a);
+      set('acceleration', ['wall_0'], d('accelOuter', 2000)); set('acceleration', ['travel'], d('accelTravel', 3000));
+      set('acceleration', ['layer_0', 'print_layer_0', 'travel_layer_0', 'skirt_brim'], a0);
+      for (const k of ['surface', 'interface', 'base']) g['raft_' + k + '_acceleration'] = a0;
+    }
+    if (p.jerk) {
+      const j = d('jerkPrint', 10);
+      set('jerk', ['print', 'infill', 'wall', 'wall_0', 'wall_x', 'roofing', 'topbottom', 'support', 'support_infill', 'support_roof', 'support_bottom', 'ironing', 'layer_0', 'print_layer_0', 'skirt_brim'], j);
+      set('jerk', ['travel', 'travel_layer_0'], d('jerkTravel', 15));
+      for (const k of ['surface', 'interface', 'base']) g['raft_' + k + '_jerk'] = j;
+    }
+    return g;
+  }
   function curaSettings(p) {
     const start = fillPlaceholders(p.startGcode, p);
     const end = fillPlaceholders(p.endGcode, p);
@@ -600,6 +682,7 @@
     const macro = (l) => /^[A-Z][A-Z0-9_]*[A-Z_]\b/.test(l) && !/^[GMT]\d/.test(l); // Klipper-/Firmware-Makro (PRINT_START …)
     const heatsNozzle = cmds.some((l) => /^M109\b/i.test(l) || (macro(l) && (/temperature/i.test(l) || /EXTRUDER|HOTEND|NOZZLE/.test(l))));
     const heatsBed = cmds.some((l) => /^M190\b/i.test(l) || (macro(l) && (/bed_temp|plate_temp/i.test(l) || /BED/.test(l))));
+    const d = (k, def) => (p[k] === undefined || p[k] === null ? def : p[k]); // Wert oder Vorgabe (auch 0 / false zählen)
     const g = {
       machine_name: p.name, machine_width: p.bedX, machine_depth: p.bedY, machine_height: p.bedZ,
       machine_center_is_zero: !!p.centerZero, machine_shape: p.round ? 'elliptic' : 'rectangular', machine_heated_bed: p.heatedBed !== false,
@@ -610,24 +693,25 @@
       infill_sparse_density: p.infill, infill_pattern: p.infillPattern || 'grid',
       speed_print: p.speedPrint, speed_wall_0: p.speedOuterWall, speed_wall_x: p.speedInnerWall || p.speedPrint, speed_infill: p.speedInfill,
       speed_topbottom: p.speedTopBottom || p.speedOuterWall, speed_support: p.speedPrint, speed_layer_0: p.speedFirstLayer, speed_print_layer_0: p.speedFirstLayer,
-      speed_travel_layer_0: Math.min(p.travelSpeed, 100), speed_travel: p.travelSpeed,
+      speed_travel_layer_0: p.speedTravel0 || Math.min(p.travelSpeed, 100), speed_travel: p.travelSpeed,
       retraction_enable: p.retract > 0, retraction_amount: p.retract, retraction_speed: p.retractSpeed,
-      retraction_retract_speed: p.retractSpeed, retraction_prime_speed: Math.min(p.retractSpeed, 60), retraction_hop_enabled: p.zHop > 0, retraction_hop: p.zHop || 0.2,
+      retraction_retract_speed: p.retractSpeed, retraction_prime_speed: p.primeSpeed || Math.min(p.retractSpeed, 60), retraction_hop_enabled: p.zHop > 0, retraction_hop: p.zHop || 0.2,
       material_print_temperature: p.nozzleTemp, material_print_temperature_layer_0: p.nozzleTemp0, material_initial_print_temperature: p.nozzleTemp0,
       material_final_print_temperature: p.nozzleTemp, material_bed_temperature: p.bedTemp, material_bed_temperature_layer_0: p.bedTemp0,
-      cool_fan_enabled: p.fanMax > 0, cool_fan_speed: p.fanMax, cool_fan_speed_min: p.fanMin, cool_fan_speed_max: p.fanMax,
-      cool_fan_full_layer: 2, cool_min_layer_time: p.minLayerTime || 8,
+      cool_fan_enabled: p.fanMax > 0 || p.fanFirst > 0, cool_fan_speed: p.fanMax, cool_fan_speed_min: Math.min(p.fanMin, p.fanMax), cool_fan_speed_max: p.fanMax,
+      cool_fan_speed_0: d('fanFirst', 0), cool_fan_full_layer: d('fanFullLayer', 2), // CuraEngine zählt hier ab Schicht 1
+      cool_min_layer_time: d('minLayerTime', 8),
       support_enable: !!p.support, support_angle: p.supportAngle || 50, support_type: p.supportType === 'everywhere' ? 'everywhere' : 'buildplate',
-      adhesion_type: p.adhesion || 'skirt', skirt_line_count: 1, skirt_gap: 3, brim_width: p.brimWidth || 5,
-      acceleration_enabled: false, jerk_enabled: false,
-      relative_extrusion: rel, material_print_temp_prepend: !heatsNozzle, material_bed_temp_prepend: !heatsBed,
+      adhesion_type: p.adhesion || 'skirt', skirt_line_count: d('skirtLines', 1), skirt_gap: d('skirtGap', 3), brim_width: p.brimWidth || 5,
+            relative_extrusion: rel, material_print_temp_prepend: !heatsNozzle, material_bed_temp_prepend: !heatsBed,
       // 10f: Naht („back“ = hinten: Lage relativ zur Objektmitte, weit nach hinten), Bügeln, Vasen-Modus
       z_seam_type: p.seamType || 'shortest', z_seam_relative: true, z_seam_x: 0, z_seam_y: p.bedY || 300,
-      ironing_enabled: !!p.ironing, ironing_line_spacing: p.ironingSpacing || 0.1, ironing_flow: p.ironingFlow || 10, ironing_only_highest_layer: false,
+      ironing_enabled: !!p.ironing, ironing_line_spacing: p.ironingSpacing || 0.1, ironing_flow: p.ironingFlow || 10, ironing_only_highest_layer: !!p.ironingTop,
       magic_spiralize: !!p.vase,
     };
+    Object.assign(g, derivedSettings(p, d));
     // Vasen-Modus: eine Wand, keine Decke/Füllung/Stützen (wie Cura beim Einschalten)
-    if (p.vase) Object.assign(g, { wall_line_count: 1, top_layers: 0, infill_sparse_density: 0, support_enable: false });
+    if (p.vase) Object.assign(g, { wall_line_count: 1, top_layers: 0, infill_sparse_density: 0, infill_line_distance: 0, support_enable: false });
     const e = { machine_nozzle_size: p.nozzle, material_diameter: p.filamentDiameter || 1.75, extruder_nr: 0 };
     // Unbekannte Platzhalter in Befehlszeilen (nicht in Kommentaren) → Fehler statt fehlerhaftem G-Code
     const bad = [];
