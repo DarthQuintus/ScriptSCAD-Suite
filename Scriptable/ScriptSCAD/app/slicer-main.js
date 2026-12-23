@@ -702,7 +702,9 @@ try {
   let closed = false;
   const isClosed = () => closed;
   const closedPromise = wv.present(true).then(() => { closed = true; signalClosed(new Error('Ansicht wurde geschlossen')); return null; });
-  await sleep(1200); // Öffnen-Animation abwarten (Schritt 1)
+  // WICHTIG, nicht entfernen oder verkürzen: Nach present() 1,2 s lang kein evaluateJavaScript (Schritt 1).
+  // Eine Abfrage während der Öffnen-Animation kann die Ansicht auf 0x0 schrumpfen lassen: Der Bildschirm bleibt grau oder schwarz.
+  await sleep(1200);
   await run(wv, 'App.ready().then(completion)', true, 15000, 'Oberfläche zeichnen');
   if (STARTER.result) STARTER.result.opened = true; // Studio erfährt: das Fenster ist offen
   await sendModels(wv);

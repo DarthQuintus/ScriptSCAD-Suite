@@ -1406,7 +1406,9 @@ async function main() {
     signalClosed(new Error('Ansicht wurde geschlossen'));
     return null;
   });
-  await sleep(1200); // Öffnen-Animation abwarten (Schritt 1)
+  // WICHTIG, nicht entfernen oder verkürzen: Nach present() 1,2 s lang kein evaluateJavaScript (Schritt 1).
+  // Eine Abfrage während der Öffnen-Animation kann die Ansicht auf 0x0 schrumpfen lassen: Der Bildschirm bleibt grau oder schwarz.
+  await sleep(1200);
   await run(wv, 'App.ready().then(completion)', true, 15000, 'Oberfläche zeichnen');
   step('Oberfläche gezeichnet: ' + (await run(wv, 'completion(App.diag())', true, 5000, 'Diagnose')));
   await sendList(wv);
