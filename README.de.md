@@ -175,7 +175,7 @@ Spenden geht auch aus beiden Apps: **Einstellungen › ScriptSCAD unterstützen*
 
 ## Lizenz
 
-ScriptSCAD Studio, ScriptSCAD Slicer und der Kurzbefehl sind freie Software unter der **[GNU General Public License v3.0 oder später](LICENSE)**. © 2026 Anton Angierski. Dieses Programm kommt **ohne jede Gewährleistung**.
+ScriptSCAD Studio, ScriptSCAD Slicer und der Kurzbefehl sind freie Software unter der **[GNU General Public License v3.0 oder später](LICENSE)**. Dieses Programm kommt **ohne jede Gewährleistung**.
 
 ScriptSCAD enthält diese Open-Source-Bestandteile (volle Texte in [`Scriptable/ScriptSCAD/licenses`](Scriptable/ScriptSCAD/licenses), auch in beiden Apps unter **Einstellungen › Über & Lizenzen**):
 
