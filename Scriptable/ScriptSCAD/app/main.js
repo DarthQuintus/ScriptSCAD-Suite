@@ -1401,6 +1401,10 @@ async function main() {
   await macInit(wv).catch((e) => step('KI-Chat nicht geladen: ' + e));
 
   let closed = false;
+  // Scriptable: Kommt die Ansicht zu früh nach dem Scriptstart, schrumpft sie auf 0x0 und bleibt schwarz.
+  // Deshalb frühestens 1,2 s nach dem Start und 0,5 s nach dem Laden zeigen (ScriptX braucht das nicht).
+  if (typeof ScriptX === 'undefined') await sleep(Math.max(500, 1200 - (Date.now() - t0)));
+  step('Ansicht wird gezeigt');
   const closedPromise = wv.present(true).then(() => {
     closed = true;
     signalClosed(new Error('Ansicht wurde geschlossen'));
