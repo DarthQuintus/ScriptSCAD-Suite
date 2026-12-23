@@ -701,10 +701,6 @@ try {
 
   let closed = false;
   const isClosed = () => closed;
-  // Scriptable: Kommt die Ansicht zu früh nach dem Scriptstart, schrumpft sie auf 0x0 und bleibt schwarz.
-  // Deshalb frühestens 1,2 s nach dem Start und 0,5 s nach dem Laden zeigen (nicht in ScriptX und nicht, wenn Studio den Slicer öffnet).
-  if (!STARTER.result && typeof ScriptX === 'undefined') await sleep(Math.max(500, 1200 - (Date.now() - t0)));
-  step('Ansicht wird gezeigt');
   const closedPromise = wv.present(true).then(() => { closed = true; signalClosed(new Error('Ansicht wurde geschlossen')); return null; });
   await sleep(1200); // Öffnen-Animation abwarten (Schritt 1)
   await run(wv, 'App.ready().then(completion)', true, 15000, 'Oberfläche zeichnen');
